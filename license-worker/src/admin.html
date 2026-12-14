@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atelier Studio · 加密卡密发卡与授权管理平台</title>
+  <style>
+    :root {
+      --bg: #FAF7F5;
+      --card: #FFFFFF;
+      --ink: #1C1817;
+      --muted: #6E625F;
+      --border: #EAE2DD;
+      --accent: #9E2A3B;
+      --accent-dark: #7F1D2B;
+      --soft: #F6F1EE;
+      --ok-bg: #ECFDF5;
+      --ok-fg: #065F46;
+      --warn-bg: #FEF3C7;
+      --warn-fg: #92400E;
+      --err-bg: #FEF2F2;
+      --err-fg: #991B1B;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #9E2A3B, #6B1523);
+      color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+    .brand small { color: var(--muted); font-size: 12px; display: block; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--soft); border: 1px solid var(--border);
+      border-radius: 999px; padding: 4px 10px; font-size: 11px; color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .wrap { max-width: 1280px; margin: 20px auto; padding: 0 18px 48px; }
+    .login-box {
+      max-width: 420px; margin: 72px auto; background: var(--card);
+      border: 1px solid var(--border); border-radius: 20px; padding: 28px;
+      box-shadow: 0 10px 30px rgba(28,24,23,0.06);
+    }
+    .login-box h2 { margin: 0 0 6px; font-size: 18px; }
+    .login-box p { margin: 0 0 18px; font-size: 12px; color: var(--muted); }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+    .input, select {
+      width: 100%; border: 1px solid var(--border); background: var(--bg);
+      border-radius: 10px; padding: 9px 12px; font-size: 13px; color: var(--ink); outline: none;
+    }
+    .input:focus, select:focus { border-color: var(--accent); background: #fff; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border-radius: 10px; border: 1px solid var(--border); background: #fff; color: var(--ink);
+      padding: 8px 14px; font-size: 12px; font-weight: 600; cursor: pointer; transition: 0.15s;
+    }
+    .btn:hover { background: var(--soft); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-dark); }
+    .btn-dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .btn-dark:hover { background: #332c2a; }
+    .btn-danger { color: #B91C1C; border-color: #FECACA; background: #FEF2F2; }
+    .btn-danger:hover { background: #FEE2E2; }
+    .btn-sm { padding: 5px 10px; font-size: 11px; border-radius: 8px; }
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px;
+    }
+    .stat-card span { font-size: 11px; color: var(--muted); display: block; }
+    .stat-card strong { font-size: 24px; font-weight: 800; color: var(--ink); }
+    .grid { display: grid; grid-template-columns: 380px 1fr; gap: 18px; align-items: start; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 18px; box-shadow: 0 2px 10px rgba(28,24,23,0.03);
+    }
+    .panel h2 { margin: 0 0 4px; font-size: 15px; }
+    .panel-sub { margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+    .tier-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .tier-btn {
+      border: 1px solid var(--border); background: var(--bg); border-radius: 10px;
+      padding: 8px 6px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center;
+    }
+    .tier-btn.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .issued-box {
+      margin-top: 14px; border: 1px solid #A7F3D0; background: #ECFDF5;
+      border-radius: 12px; padding: 12px;
+    }
+    .issued-box h4 { margin: 0 0 6px; font-size: 12px; color: #065F46; }
+    .issued-list {
+      max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid #D1FAE5;
+      border-radius: 8px; padding: 8px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px; margin-bottom: 8px;
+    }
+    .issued-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 4px 2px; border-bottom: 1px dashed #E5E7EB;
+    }
+    .issued-item:last-child { border-bottom: none; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab {
+      border: 1px solid var(--border); background: var(--bg); border-radius: 999px;
+      padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; font-size: 11px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    }
+    .b-unused { background: #EFF6FF; color: #1D4ED8; }
+    .b-redeemed { background: var(--ok-bg); color: var(--ok-fg); }
+    .b-revoked { background: var(--err-bg); color: var(--err-fg); }
+    .b-expired { background: var(--warn-bg); color: var(--warn-fg); }
+    .msg { padding: 8px 12px; border-radius: 10px; font-size: 12px; margin-bottom: 12px; }
+    .msg-err { background: var(--err-bg); color: var(--err-fg); border: 1px solid #FECACA; }
+    .msg-ok { background: var(--ok-bg); color: var(--ok-fg); border: 1px solid #A7F3D0; }
+    .hidden { display: none !important; }
+    dialog {
+      border: 1px solid var(--border); border-radius: 16px; padding: 20px; max-width: 380px; width: 92%;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.2);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">A</div>
+      <div>
+        <h1>Atelier Studio · 发卡与加密授权管理平台</h1>
+        <small>Ed25519 非对称签名 · 加盐单向哈希存储 · 严格一卡一用一设备绑定</small>
+      </div>
+    </div>
+    <div id="topActions" class="hidden" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-sm" id="btnLogs" type="button">审计日志</button>
+      <button class="btn btn-sm" id="btnPwd" type="button">修改密码</button>
+      <button class="btn btn-sm btn-danger" id="btnLogout" type="button">退出登录</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Login View -->
+    <section id="loginView" class="login-box">
+      <h2>管理员登录</h2>
+      <p>发卡私钥仅保存在本服务端，客户端只含公钥，无法被反编译破解或伪造卡密。</p>
+      <div id="loginErr" class="msg msg-err hidden"></div>
+      <form id="loginForm">
+        <div class="field">
+          <label>管理员账号</label>
+          <input class="input" id="loginUser" value="admin" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label>管理员密码</label>
+          <input class="input" id="loginPass" type="password" placeholder="请输入部署时设置的 ADMIN_PASSWORD 管理员密码" autocomplete="current-password" required />
+        </div>
+        <button class="btn btn-primary" style="width:100%; padding:10px;" type="submit">安全登录发卡平台</button>
+      </form>
+    </section>
+
+    <!-- Dashboard View -->
+    <section id="dashView" class="hidden">
+      <div class="stats">
+        <div class="stat-card"><span>累计签发设备卡密</span><strong id="stTotal">0</strong></div>
+        <div class="stat-card"><span>当前有效设备</span><strong id="stActive">0</strong></div>
+        <div class="stat-card"><span>已到期授权</span><strong id="stExpired">0</strong></div>
+        <div class="stat-card"><span>已吊销记录</span><strong id="stRevoked">0</strong></div>
+      </div>
+
+      <div class="grid">
+        <!-- Left: Offline Device-Bound Key Issuer ONLY -->
+        <div class="panel">
+          <h2>签发设备专属离线卡密</h2>
+          <p class="panel-sub">一机一码 · 无需联网秒激活，国内 5G / 离线环境 100% 可用。</p>
+
+          <div class="field">
+            <label>手机当前设备码</label>
+            <input class="input mono" id="deviceIdInput" placeholder="粘贴手机设备码，如 AND-08447FE6-BD72DD8C-23192D50" />
+          </div>
+
+          <div class="field">
+            <label>授权时长档位</label>
+            <div class="tier-grid" id="tierGrid">
+              <button type="button" class="tier-btn" data-tier="5m">5分钟体验<br><small>5分钟</small></button>
+              <button type="button" class="tier-btn" data-tier="1h">1小时体验<br><small>60分钟</small></button>
+              <button type="button" class="tier-btn" data-tier="7d">体验周卡<br><small>7天</small></button>
+              <button type="button" class="tier-btn active" data-tier="30d">月卡<br><small>30天</small></button>
+              <button type="button" class="tier-btn" data-tier="90d">季卡<br><small>90天</small></button>
+              <button type="button" class="tier-btn" data-tier="365d">年卡<br><small>365天</small></button>
+              <button type="button" class="tier-btn" data-tier="lifetime">永久卡<br><small>终身有效</small></button>
+              <button type="button" class="tier-btn" data-tier="custom">自定义<br><small>任意天数</small></button>
+            </div>
+          </div>
+
+          <div class="field hidden" id="customDaysWrap">
+            <label>自定义有效天数（1~3650 天）</label>
+            <input class="input" id="customDays" type="number" min="1" max="3650" value="15" />
+          </div>
+
+          <div class="field">
+            <label>客户 / 渠道备注（选填）</label>
+            <input class="input" id="genNote" placeholder="例如：小红书VIP客户 / 代理商A" />
+          </div>
+
+          <button class="btn btn-primary" id="btnIssueDevice" type="button" style="width:100%; padding:10px;">
+            立即签发设备专属离线卡密
+          </button>
+
+          <div id="deviceCodeBox" class="issued-box hidden">
+            <h4 id="deviceCodeTitle">设备专属离线卡密已签发</h4>
+            <div id="deviceCodeValue" class="issued-list" style="word-break:break-all; max-height:110px; font-size:11px; line-height:1.45;"></div>
+            <div id="deviceCodeMeta" style="font-size:11px; color:#065F46; margin-bottom:8px;"></div>
+            <button class="btn btn-dark btn-sm" id="btnCopyDeviceCode" type="button" style="width:100%;">一键复制发给手机</button>
+          </div>
+        </div>
+
+        <!-- Right: Key Ledger -->
+        <div class="panel">
+          <div class="toolbar">
+            <div>
+              <h2>卡密授权台账</h2>
+              <p class="panel-sub" style="margin:0;">一卡一用一设备；支持实时吊销封禁、续期或审批换机解绑</p>
+            </div>
+            <button class="btn btn-sm" id="btnRefresh" type="button">刷新列表</button>
+          </div>
+
+          <div class="toolbar">
+            <div class="tabs" id="statusTabs">
+              <button type="button" class="tab active" data-status="all">全部</button>
+              <button type="button" class="tab" data-status="redeemed">已签发</button>
+              <button type="button" class="tab" data-status="revoked">已吊销</button>
+            </div>
+            <input class="input" id="searchInput" style="max-width:240px;" placeholder="搜索掩码 / 备注 / 设备号…" />
+          </div>
+
+          <div id="tableNotice" class="msg hidden"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>卡密掩码 / 批次</th>
+                  <th>档位</th>
+                  <th>状态</th>
+                  <th>备注</th>
+                  <th>绑定设备 / 到期时间</th>
+                  <th>管理操作</th>
+                </tr>
+              </thead>
+              <tbody id="keysBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="pwdDialog">
+    <h3 style="margin:0 0 12px; font-size:15px;">修改管理员密码</h3>
+    <div id="pwdMsg" class="msg hidden"></div>
+    <div class="field">
+      <label>新密码（至少 8 位）</label>
+      <input class="input" id="newPwdInput" type="password" minlength="8" />
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button class="btn btn-sm" type="button" onclick="document.getElementById('pwdDialog').close()">取消</button>
+      <button class="btn btn-primary btn-sm" id="btnSavePwd" type="button">确认修改</button>
+    </div>
+  </dialog>
+
+  <dialog id="logsDialog" style="max-width:760px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 style="margin:0; font-size:15px;">最近 100 条安全审计日志</h3>
+      <button class="btn btn-sm" type="button" onclick="document.getElementById('logsDialog').close()">关闭</button>
+    </div>
+    <div class="table-wrap" style="max-height:420px; overflow-y:auto;">
+      <table>
+        <thead>
+          <tr><th>时间</th><th>事件</th><th>卡密/批次</th><th>设备/IP</th><th>详情</th></tr>
+        </thead>
+        <tbody id="logsBody"></tbody>
+      </table>
+    </div>
+  </dialog>
+
+  <script>
+    const TIER_LABELS = {
+      '5m': '5分钟体验卡',
+      '1h': '1小时体验卡',
+      '7d': '体验周卡 (7天)',
+      '30d': '月卡 (30天)',
+      '90d': '季卡 (90天)',
+      '365d': '年卡 (365天)',
+      'lifetime': '永久卡',
+      'custom': '自定义'
+    };
+    let selectedTier = '30d';
+    let selectedStatus = 'all';
+    let lastDeviceCode = '';
+
+    function fmtTime(ms) {
+      if (!ms) return '-';
+      const d = new Date(ms);
+      return d.toLocaleString('zh-CN', { hour12: false });
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        ...opts
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function showNotice(text, type = 'ok') {
+      const box = document.getElementById('tableNotice');
+      box.className = `msg ${type === 'ok' ? 'msg-ok' : 'msg-err'}`;
+      box.textContent = text;
+      setTimeout(() => box.classList.add('hidden'), 4000);
+    }
+
+    async function loadDashboard() {
+      const [statsRes, keysRes] = await Promise.all([
+        api('/api/admin/stats'),
+        api(`/api/admin/keys?status=${encodeURIComponent(selectedStatus)}&q=${encodeURIComponent(document.getElementById('searchInput').value.trim())}`)
+      ]);
+      const st = statsRes.stats;
+      document.getElementById('stTotal').textContent = st.total;
+      document.getElementById('stActive').textContent = st.active;
+      document.getElementById('stExpired').textContent = st.expired;
+      document.getElementById('stRevoked').textContent = st.revoked;
+
+      const tbody = document.getElementById('keysBody');
+      tbody.innerHTML = '';
+      if (!keysRes.keys.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#6E625F; padding:24px;">暂无符合条件的卡密记录</td></tr>';
+        return;
+      }
+
+      const now = Date.now();
+      for (const row of keysRes.keys) {
+        const isExpired = row.status === 'redeemed' && row.expires_at !== null && row.expires_at <= now;
+        const badgeClass =
+          row.status === 'unused' ? 'b-unused' :
+          row.status === 'revoked' ? 'b-revoked' :
+          isExpired ? 'b-expired' : 'b-redeemed';
+        const badgeText =
+          row.status === 'unused' ? '未使用' :
+          row.status === 'revoked' ? '已吊销' :
+          isExpired ? '已到期' : '已激活有效';
+
+        const tierText = row.tier === 'custom'
+          ? `自定义 (${row.duration_days}天)`
+          : (TIER_LABELS[row.tier] || row.tier);
+
+        const expText = row.status === 'unused'
+          ? '待首次激活'
+          : (row.expires_at === null ? '永久不过期' : fmtTime(row.expires_at));
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>
+            <div class="mono" style="font-weight:700;">${row.key_mask}</div>
+            <div class="mono" style="font-size:10px; color:#6E625F;">${row.id}</div>
+          </td>
+          <td>${tierText}</td>
+          <td><span class="badge ${badgeClass}">${badgeText}</span></td>
+          <td>${row.note ? row.note.replace(/</g, '&lt;') : '-'}</td>
+          <td>
+            <div class="mono" style="font-size:11px;">${row.device_id ? `设备: ${row.device_id.slice(0, 14)}…` : '未绑定设备'}</div>
+            <div style="font-size:11px; color:#6E625F;">到期: ${expText}</div>
+          </td>
+          <td>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              ${row.tier !== 'lifetime' ? `<button class="btn btn-sm" data-act="extend" data-id="${row.id}">+30天</button>` : ''}
+              ${row.status === 'redeemed' ? `<button class="btn btn-sm" data-act="unbind" data-id="${row.id}">解绑换机</button>` : ''}
+              ${row.status !== 'revoked' ? `<button class="btn btn-sm btn-danger" data-act="revoke" data-id="${row.id}">吊销</button>` : '<span style="color:#999;font-size:11px;">已禁用</span>'}
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function checkSession() {
+      try {
+        await api('/api/admin/me');
+        document.getElementById('loginView').classList.add('hidden');
+        document.getElementById('dashView').classList.remove('hidden');
+        document.getElementById('topActions').classList.remove('hidden');
+        await loadDashboard();
+      } catch {
+        document.getElementById('loginView').classList.remove('hidden');
+        document.getElementById('dashView').classList.add('hidden');
+        document.getElementById('topActions').classList.add('hidden');
+      }
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('loginErr');
+      errBox.classList.add('hidden');
+      try {
+        await api('/api/admin/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: document.getElementById('loginUser').value.trim(),
+            password: document.getElementById('loginPass').value
+          })
+        });
+        await checkSession();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('btnLogout').addEventListener('click', async () => {
+      await api('/api/admin/logout', { method: 'POST' });
+      location.reload();
+    });
+
+    document.querySelectorAll('#tierGrid .tier-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#tierGrid .tier-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedTier = btn.dataset.tier;
+        document.getElementById('customDaysWrap').classList.toggle('hidden', selectedTier !== 'custom');
+      });
+    });
+
+    document.querySelectorAll('#statusTabs .tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('#statusTabs .tab').forEach((t) => t.classList.remove('active'));
+        tab.classList.add('active');
+        selectedStatus = tab.dataset.status;
+        loadDashboard();
+      });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', () => loadDashboard());
+    document.getElementById('btnRefresh').addEventListener('click', () => loadDashboard());
+
+    document.getElementById('btnIssueDevice').addEventListener('click', async () => {
+      const devId = document.getElementById('deviceIdInput').value.trim();
+      if (!devId) {
+        showNotice('请先粘贴手机上显示的【当前设备码】', 'err');
+        return;
+      }
+      try {
+        const res = await api('/api/admin/keys/issue-device', {
+          method: 'POST',
+          body: JSON.stringify({
+            deviceId: devId,
+            tier: selectedTier,
+            durationDays: document.getElementById('customDays').value,
+            note: document.getElementById('genNote').value
+          })
+        });
+        lastDeviceCode = res.offlineCode || '';
+        const box = document.getElementById('deviceCodeBox');
+        box.classList.remove('hidden');
+        document.getElementById('deviceCodeTitle').textContent =
+          `设备专属离线卡密已签发（${TIER_LABELS[res.tier] || res.tier}）`;
+        document.getElementById('deviceCodeValue').textContent = lastDeviceCode;
+        const expStr = res.expiresAt === null ? '永久不过期' : `到期时间：${fmtTime(res.expiresAt)}`;
+        document.getElementById('deviceCodeMeta').textContent =
+          `绑定设备：${res.deviceId} · ${expStr}`;
+        await loadDashboard();
+        showNotice('已生成设备专属离线卡密，点击按钮复制发给手机即可激活');
+      } catch (err) {
+        showNotice(err.message, 'err');
+      }
+    });
+
+    document.getElementById('btnCopyDeviceCode').addEventListener('click', async () => {
+      if (!lastDeviceCode) return;
+      await navigator.clipboard.writeText(lastDeviceCode);
+      showNotice('已复制设备专属离线卡密，请直接粘贴到手机“卡密输入框”');
+    });
+
+    document.getElementById('keysBody').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const act = btn.dataset.act;
+      try {
+        if (act === 'revoke') {
+          await api(`/api/admin/keys/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: '{}' });
+          showNotice(`卡密 ${id} 已吊销禁用`);
+        } else if (act === 'extend') {
+          await api(`/api/admin/keys/${encodeURIComponent(id)}/extend`, {
+            method: 'POST',
+            body: JSON.stringify({ addDays: 30 })
+          });
+          showNotice(`卡密 ${id} 已延期 +30 天`);
+        } else if (act === 'unbind') {
+          await api(`/api/admin/keys/${encodeURIComponent(id)}/unbind`, { method: 'POST', body: '{}' });
+          showNotice(`卡密 ${id} 已解绑设备，可重新激活一次`);
+        }
+        await loadDashboard();
+      } catch (err) {
+        showNotice(err.message, 'err');
+      }
+    });
+
+    document.getElementById('btnPwd').addEventListener('click', () => {
+      document.getElementById('pwdMsg').classList.add('hidden');
+      document.getElementById('newPwdInput').value = '';
+      document.getElementById('pwdDialog').showModal();
+    });
+
+    document.getElementById('btnSavePwd').addEventListener('click', async () => {
+      const msg = document.getElementById('pwdMsg');
+      try {
+        await api('/api/admin/password', {
+          method: 'POST',
+          body: JSON.stringify({ newPassword: document.getElementById('newPwdInput').value })
+        });
+        msg.className = 'msg msg-ok';
+        msg.textContent = '管理员密码已更新！';
+        setTimeout(() => document.getElementById('pwdDialog').close(), 900);
+      } catch (err) {
+        msg.className = 'msg msg-err';
+        msg.textContent = err.message;
+      }
+    });
+
+    document.getElementById('btnLogs').addEventListener('click', async () => {
+      const res = await api('/api/admin/logs');
+      const body = document.getElementById('logsBody');
+      body.innerHTML = (res.logs || [])
+        .map(
+          (l) => `<tr>
+            <td style="font-size:11px;">${fmtTime(l.created_at)}</td>
+            <td class="mono" style="font-weight:700;">${l.event_type}</td>
+            <td class="mono">${l.key_id || '-'}</td>
+            <td class="mono" style="font-size:11px;">${(l.device_id || '').slice(0, 12)} ${l.ip || ''}</td>
+            <td style="font-size:11px; color:#6E625F;">${l.detail || ''}</td>
+          </tr>`
+        )
+        .join('');
+      document.getElementById('logsDialog').showModal();
+    });
+
+    checkSession();
+  </script>
+</body>
+</html>

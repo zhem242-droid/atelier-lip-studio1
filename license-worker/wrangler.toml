@@ -1,0 +1,18 @@
+name = "atelier-license-worker"
+main = "src/index.mjs"
+compatibility_date = "2026-03-01"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "atelier-licenses"
+database_id = "db7db741-8238-4c34-aa12-4e7ef9cccf29"

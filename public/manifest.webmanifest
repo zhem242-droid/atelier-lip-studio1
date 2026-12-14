@@ -1,0 +1,24 @@
+{
+  "name": "Atelier Lip · 拟真口红试色",
+  "short_name": "Atelier Lip",
+  "description": "上传人像照片，实时拟真试用全品牌口红色号与哑光/丝绒/水光质地。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F5",
+  "theme_color": "#9E2A3B",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
