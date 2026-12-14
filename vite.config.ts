@@ -48,6 +48,7 @@ function garmentExtractorPlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [react(), tailwindcss(), garmentExtractorPlugin()],
   server: {
     host: '127.0.0.1',

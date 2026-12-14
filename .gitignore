@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-electron/
 dist-android/
+dist-web/
 dist-ios/
 初版app/
 .agents/

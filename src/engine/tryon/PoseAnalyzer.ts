@@ -79,11 +79,14 @@ let poseLandmarkerPromise: Promise<PoseLandmarker> | null = null;
 async function getPoseLandmarker(): Promise<PoseLandmarker> {
   if (!poseLandmarkerPromise) {
     poseLandmarkerPromise = (async () => {
-      const vision = await FilesetResolver.forVisionTasks('/wasm');
+      const baseUri = typeof document !== 'undefined' ? document.baseURI : '/';
+      const wasmDir = new URL('wasm', baseUri).href.replace(/\/$/, '');
+      const modelUrl = new URL('models/pose_landmarker_full.task', baseUri).href;
+      const vision = await FilesetResolver.forVisionTasks(wasmDir);
       try {
         return await PoseLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: '/models/pose_landmarker_full.task',
+            modelAssetPath: modelUrl,
             delegate: 'GPU'
           },
           runningMode: 'IMAGE',
@@ -95,7 +98,7 @@ async function getPoseLandmarker(): Promise<PoseLandmarker> {
       } catch {
         return await PoseLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: '/models/pose_landmarker_full.task',
+            modelAssetPath: modelUrl,
             delegate: 'CPU'
           },
           runningMode: 'IMAGE',

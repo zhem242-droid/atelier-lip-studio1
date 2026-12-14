@@ -54,11 +54,14 @@ let landmarkerPromise: Promise<FaceLandmarker> | null = null;
 export async function getFaceLandmarker(): Promise<FaceLandmarker> {
   if (!landmarkerPromise) {
     landmarkerPromise = (async () => {
-      const vision = await FilesetResolver.forVisionTasks('/wasm');
+      const baseUri = typeof document !== 'undefined' ? document.baseURI : '/';
+      const wasmDir = new URL('wasm', baseUri).href.replace(/\/$/, '');
+      const modelUrl = new URL('models/face_landmarker.task', baseUri).href;
+      const vision = await FilesetResolver.forVisionTasks(wasmDir);
       try {
         return await FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: '/models/face_landmarker.task',
+            modelAssetPath: modelUrl,
             delegate: 'GPU'
           },
           runningMode: 'IMAGE',
@@ -70,7 +73,7 @@ export async function getFaceLandmarker(): Promise<FaceLandmarker> {
         // Fallback cleanly to CPU delegate if WebGL delegate fails in sandboxed environments
         return await FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: '/models/face_landmarker.task',
+            modelAssetPath: modelUrl,
             delegate: 'CPU'
           },
           runningMode: 'IMAGE',

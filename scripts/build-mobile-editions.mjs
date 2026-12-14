@@ -59,33 +59,33 @@ async function main() {
   const androidDir = path.join(ROOT, 'android');
   const apkOutput = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
   const fullApkDest = path.join(ROOT, 'dist-android', 'Atelier-Studio-1.0.0-Android.apk');
+  const fullWebDest = path.join(ROOT, 'dist-web');
   const initialRoot = path.join(ROOT, '初版app');
   const initialApkDest = path.join(initialRoot, 'Atelier-Lip-初版-Android.apk');
-  const initialIosDest = path.join(initialRoot, 'ios-xcode');
-  const initialWebDest = path.join(initialRoot, 'web-pwa');
+  const initialWebDest = path.join(initialRoot, '网页版');
 
-  // 1. Icons (PNG/ICO + opaque 1024x1024 iOS AppIcon)
+  // 1. Icons (PNG/ICO)
   run('node scripts/generate-icons.mjs');
 
-  // 2. Full Edition (Atelier Studio: Makeup + 3D Wardrobe + Cloud License)
-  console.log('\n=== Phase 1: Building Full Edition (Atelier Studio) ===');
-  run('npm run build', ROOT, { VITE_APP_EDITION: 'full' });
+  // 2. Full Edition (Atelier Studio: Makeup + 3D Wardrobe + Offline Key)
+  console.log('\n=== Phase 1: Building Full Edition (Android APK + Web Edition) ===');
+  run('npm run build', ROOT, { VITE_APP_EDITION: 'full', VITE_FORCE_LICENSE_GATE: 'true' });
+  await copyDirClean(distDir, fullWebDest);
+  console.log(`[ok] Full Web Edition saved -> ${fullWebDest}`);
+
   run('npx cap sync android', ROOT);
-  run('npx cap sync ios', ROOT);
   run('gradlew.bat assembleDebug --no-daemon', androidDir);
 
   await fs.mkdir(path.dirname(fullApkDest), { recursive: true });
   await fs.copyFile(apkOutput, fullApkDest);
   console.log(`[ok] Full APK saved -> ${fullApkDest}`);
 
-  // 3. Initial Lip-Only Edition (Atelier Lip 初版: Lipstick-Only + Cloud License)
-  console.log('\n=== Phase 2: Building Lip-Only Edition (初版app) ===');
+  // 3. Initial Lip-Only Edition (Atelier Lip 初版: Lipstick-Only + Offline Key)
+  console.log('\n=== Phase 2: Building Lip-Only Edition (初版app APK + 网页版) ===');
   const backupFiles = [
     path.join(ROOT, 'capacitor.config.ts'),
     path.join(ROOT, 'android', 'app', 'build.gradle'),
-    path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'values', 'strings.xml'),
-    path.join(ROOT, 'ios', 'App', 'App', 'Info.plist'),
-    path.join(ROOT, 'ios', 'App', 'App.xcodeproj', 'project.pbxproj')
+    path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'values', 'strings.xml')
   ];
   const backups = new Map();
   for (const file of backupFiles) {
@@ -93,14 +93,18 @@ async function main() {
   }
 
   try {
-    run('npm run build', ROOT, { VITE_APP_EDITION: 'lip-only' });
+    run('npm run build', ROOT, { VITE_APP_EDITION: 'lip-only', VITE_FORCE_LICENSE_GATE: 'true' });
     await stripNonLipAssets(distDir);
 
     await fs.mkdir(initialRoot, { recursive: true });
     await copyDirClean(distDir, initialWebDest);
-    console.log(`[ok] Lip-only PWA bundle saved -> ${initialWebDest}`);
+    console.log(`[ok] Lip-Only Web Edition saved -> ${initialWebDest}`);
 
-    // Patch Capacitor & native identity for initial lip-only edition
+    // Clean any obsolete iOS exports inside 初版app/
+    for (const oldRel of ['ios-xcode', 'web-pwa', '说明与苹果安装指南.md']) {
+      await fs.rm(path.join(initialRoot, oldRel), { recursive: true, force: true });
+    }
+
     const capCfg = backups
       .get(backupFiles[0])
       .replace("appId: 'com.atelierlip.studio'", "appId: 'com.atelierlip.initial'")
@@ -118,25 +122,11 @@ async function main() {
       .replaceAll('com.atelierlip.studio', 'com.atelierlip.initial');
     await fs.writeFile(backupFiles[2], stringsXml, 'utf8');
 
-    const infoPlist = backups
-      .get(backupFiles[3])
-      .replace('<string>Atelier Studio</string>', '<string>Atelier Lip 初版</string>');
-    await fs.writeFile(backupFiles[3], infoPlist, 'utf8');
-
-    const pbxproj = backups
-      .get(backupFiles[4])
-      .replaceAll('PRODUCT_BUNDLE_IDENTIFIER = com.atelierlip.studio;', 'PRODUCT_BUNDLE_IDENTIFIER = com.atelierlip.initial;');
-    await fs.writeFile(backupFiles[4], pbxproj, 'utf8');
-
     run('npx cap sync android', ROOT);
-    run('npx cap sync ios', ROOT);
     run('gradlew.bat assembleDebug --no-daemon', androidDir);
 
     await fs.copyFile(apkOutput, initialApkDest);
     console.log(`[ok] Initial Lip-Only APK saved -> ${initialApkDest}`);
-
-    await copyDirClean(path.join(ROOT, 'ios'), initialIosDest);
-    console.log(`[ok] Initial Lip-Only iOS Xcode project saved -> ${initialIosDest}`);
   } finally {
     // Restore main workspace back to Full Edition cleanly
     console.log('\n=== Restoring main workspace to Full Edition ===');
@@ -145,7 +135,6 @@ async function main() {
     }
     run('npm run build', ROOT, { VITE_APP_EDITION: 'full' });
     run('npx cap sync android', ROOT);
-    run('npx cap sync ios', ROOT);
   }
 }
 

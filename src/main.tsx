@@ -10,7 +10,7 @@ if (
 ) {
   window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register('/sw.js')
+      .register('./sw.js')
       .then((reg) => reg.update().catch(() => {}))
       .catch(() => {
         // ignore SW registration failure in restricted environments

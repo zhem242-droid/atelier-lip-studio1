@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { Camera, Download, ImagePlus, RotateCcw, Shirt, Smartphone, Sparkles } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Camera, Download, ImagePlus, RotateCcw, Share, Shirt, Smartphone, Sparkles, X } from 'lucide-react';
 import rawLipsticks from './data/lipsticks.json';
 import { CameraModal } from './components/CameraModal';
 import { CosmeticPanel } from './components/CosmeticPanel';
@@ -103,6 +104,17 @@ export function App() {
     checkStoredLicenseLocal()
   );
   const [licenseModalOpen, setLicenseModalOpen] = useState(false);
+  const [iosInstallGuideOpen, setIosInstallGuideOpen] = useState(false);
+
+  const isIosWebNotStandalone = useMemo(() => {
+    if (typeof window === 'undefined' || Capacitor.isNativePlatform()) return false;
+    const ua = navigator.userAgent || '';
+    const isIos = /iPhone|iPad|iPod/i.test(ua);
+    const isStandalone =
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true ||
+      window.matchMedia?.('(display-mode: standalone)').matches;
+    return isIos && !isStandalone;
+  }, []);
 
   const [mobileSheetPct, setMobileSheetPct] = useState<number>(52);
   const [isDraggingSheet, setIsDraggingSheet] = useState<boolean>(false);
@@ -261,7 +273,7 @@ export function App() {
     img.onerror = () => {
       setError('演示模特照加载失败，请直接上传您的照片。');
     };
-    img.src = '/samples/demo-portrait.jpg';
+    img.src = './samples/demo-portrait.jpg';
   }, [processPortraitCanvas]);
 
   // Attach WebGL2 renderer to canvasRef
@@ -673,6 +685,18 @@ export function App() {
               </button>
             )}
 
+            {!installPrompt && isIosWebNotStandalone && (
+              <button
+                type="button"
+                aria-label="添加到桌面"
+                onClick={() => setIosInstallGuideOpen(true)}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#8C1D35]/30 bg-[#FFF5F6] px-2 py-1.5 text-[11px] font-medium text-[#8C1D35] hover:bg-[#8C1D35] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                <span>添加到桌面</span>
+              </button>
+            )}
+
             {studioMode === 'makeup' && (
               <>
                 <button
@@ -885,6 +909,65 @@ export function App() {
           }}
           onClose={() => setLicenseModalOpen(false)}
         />
+      )}
+
+      {/* iPhone Safari Add-to-Home-Screen Guide */}
+      {iosInstallGuideOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="iPhone 添加到主屏幕教程"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] overscroll-contain"
+        >
+          <div className="relative w-full max-w-sm rounded-3xl border border-[#E7E0D9] bg-white p-5 shadow-xl">
+            <button
+              type="button"
+              aria-label="关闭安装说明"
+              onClick={() => setIosInstallGuideOpen(false)}
+              className="absolute top-3.5 right-3.5 rounded-xl p-1.5 text-[#6E625E] hover:bg-[#F7F4F0] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#8C1D35] text-white">
+                <Smartphone className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-[#1A1615]">iPhone 添加成独立全屏 App</h2>
+                <p className="text-[11px] text-[#6E625E]">免苹果签名 · 永不掉签 · 支持离线与相机</p>
+              </div>
+            </div>
+            <ol className="mt-4 space-y-2.5 text-xs text-[#4E4441] leading-relaxed">
+              <li className="flex items-start gap-2 rounded-xl border border-[#E7E0D9] bg-[#FAF7F5] p-2.5">
+                <span className="shrink-0 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#8C1D35] text-[11px] font-bold text-white">
+                  1
+                </span>
+                <span>
+                  点击 Safari 浏览器底部工具栏中间的{' '}
+                  <span className="inline-flex items-center gap-0.5 font-semibold text-[#1A1615]">
+                    <Share className="h-3.5 w-3.5 text-[#8C1D35]" /> 分享
+                  </span>{' '}
+                  按钮。
+                </span>
+              </li>
+              <li className="flex items-start gap-2 rounded-xl border border-[#E7E0D9] bg-[#FAF7F5] p-2.5">
+                <span className="shrink-0 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#8C1D35] text-[11px] font-bold text-white">
+                  2
+                </span>
+                <span>
+                  向下滑动菜单，点击 <strong className="text-[#1A1615]">「添加到主屏幕」</strong>，即可在桌面像原生 App 一样全屏打开使用。
+                </span>
+              </li>
+            </ol>
+            <button
+              type="button"
+              onClick={() => setIosInstallGuideOpen(false)}
+              className="mt-4 w-full rounded-xl bg-[#1A1615] py-2.5 text-xs font-semibold text-white hover:bg-[#332C2A] cursor-pointer"
+            >
+              知道了
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

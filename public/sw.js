@@ -1,20 +1,18 @@
-const CACHE_NAME = 'atelier-lip-cache-v4';
+const CACHE_NAME = 'atelier-lip-cache-v5';
 const PRECACHE_URLS = [
-  '/',
-  '/manifest.webmanifest',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/models/face_landmarker.task',
-  '/models/pose_landmarker_full.task',
-  '/samples/demo-portrait.jpg',
-  '/samples/demo-fullbody.jpg'
+  './',
+  './manifest.webmanifest',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './models/face_landmarker.task',
+  './samples/demo-portrait.jpg'
 ];
 
 function isValidBinaryOrAssetResponse(pathname, res) {
   if (!res || !res.ok) return false;
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   if (
-    (pathname.startsWith('/models/') || pathname.startsWith('/wasm/') || pathname.startsWith('/samples/')) &&
+    (pathname.includes('/models/') || pathname.includes('/wasm/') || pathname.includes('/samples/')) &&
     ct.includes('text/html')
   ) {
     return false;
@@ -26,7 +24,9 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) =>
+        Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(url).catch(() => {})))
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -46,14 +46,14 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.includes('/api/')) return;
 
   // Cache-first for heavy offline ML models, WASM, icons, and samples (rejecting poisoned HTML fallbacks)
   if (
-    url.pathname.startsWith('/models/') ||
-    url.pathname.startsWith('/wasm/') ||
-    url.pathname.startsWith('/icons/') ||
-    url.pathname.startsWith('/samples/')
+    url.pathname.includes('/models/') ||
+    url.pathname.includes('/wasm/') ||
+    url.pathname.includes('/icons/') ||
+    url.pathname.includes('/samples/')
   ) {
     event.respondWith(
       caches.match(event.request).then((cached) => {

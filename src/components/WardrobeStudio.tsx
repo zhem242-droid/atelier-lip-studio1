@@ -189,7 +189,7 @@ export const WardrobeStudio: React.FC<WardrobeStudioProps> = ({
     img.crossOrigin = 'anonymous';
     img.onload = () => processFullBodyCanvas(scaleBodyImageToCanvas(img));
     img.onerror = () => setPoseError('演示全身模特照加载失败，请直接上传您的全身照片。');
-    img.src = '/samples/demo-fullbody.jpg';
+    img.src = './samples/demo-fullbody.jpg';
   }, [processFullBodyCanvas]);
 
   // Add a garment from raw image data URL/src into the current active slot with auto-cutout

@@ -17,6 +17,8 @@
     "electron:dev": "electron .",
     "electron:build": "npm run build && electron-builder --win portable dir",
     "cap:sync": "npm run build && npx cap sync",
+    "web:serve:full": "node scripts/serve-web.mjs dist-web 4173",
+    "web:serve:initial": "node scripts/serve-web.mjs 初版app/网页版 4174",
     "license:server": "node license-server/server.mjs",
     "license:sync-key": "node license-server/sync-key.mjs"
   },
