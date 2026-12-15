@@ -5,8 +5,13 @@ import rawLipsticks from './data/lipsticks.json';
 import { CameraModal } from './components/CameraModal';
 import { CosmeticPanel } from './components/CosmeticPanel';
 import { LicenseGate, LicenseStatusBadge } from './components/LicenseGate';
+import { LipInitialDock } from './components/LipInitialDock';
 import { PhotoStage, type StageViewMode } from './components/PhotoStage';
 import { IS_LIP_ONLY_EDITION } from './config/edition';
+import {
+  applyEditionToShade,
+  type LipstickEditionVariant
+} from './data/lipstickMetadata';
 import { FINISH_PRESETS, type FinishType } from './engine/colorScience';
 import {
   checkStoredLicenseLocal,
@@ -15,6 +20,8 @@ import {
 } from './engine/license/LicenseClient';
 import {
   DEFAULT_FULL_FACE_CONFIG,
+  getLipTypeOpticalDefaults,
+  inferLipProductType,
   type CosmeticCategory,
   type CosmeticProductShade,
   type FullFaceMakeupConfig,
@@ -83,7 +90,14 @@ export function App() {
   const [activeShades, setActiveShades] = useState<
     Partial<Record<CosmeticCategory, CosmeticProductShade>>
   >({});
-  const [makeupConfig, setMakeupConfig] = useState<FullFaceMakeupConfig>(DEFAULT_FULL_FACE_CONFIG);
+  const [makeupConfig, setMakeupConfig] = useState<FullFaceMakeupConfig>(() =>
+    IS_LIP_ONLY_EDITION
+      ? {
+          ...DEFAULT_FULL_FACE_CONFIG,
+          lipstick: { ...DEFAULT_FULL_FACE_CONFIG.lipstick, creaseRetention: 0 }
+        }
+      : DEFAULT_FULL_FACE_CONFIG
+  );
 
   const [viewMode, setViewMode] = useState<StageViewMode>('tryon');
   const [splitRatio, setSplitRatio] = useState(0.5);
@@ -384,6 +398,8 @@ export function App() {
 
       if (cat === 'lipstick') {
         const preset = FINISH_PRESETS[shade.finish];
+        const lipType = inferLipProductType(shade);
+        const opt = getLipTypeOpticalDefaults(lipType, shade.finish, preset.creaseRetention);
         setMakeupConfig((prev) => ({
           ...prev,
           lipstick: {
@@ -391,8 +407,11 @@ export function App() {
             shadeId: shade.id,
             hex: shade.hex,
             finish: shade.finish,
-            glossOverride: -1,
-            creaseRetention: preset.creaseRetention
+            applicationStyle: opt.applicationStyle,
+            intensity: opt.intensity,
+            glossOverride: opt.glossOverride,
+            creaseRetention: IS_LIP_ONLY_EDITION ? 0 : opt.creaseRetention,
+            feathering: opt.feathering
           }
         }));
       } else if (cat === 'blush') {
@@ -430,6 +449,34 @@ export function App() {
     [activeCategory, activeShades, handleClearCategory]
   );
 
+  const handleApplyShadeWithEdition = useCallback(
+    (shade: CosmeticProductShade, edition: LipstickEditionVariant | null) => {
+      const resolved = applyEditionToShade(shade, edition);
+      const preset = FINISH_PRESETS[resolved.finish];
+      const lipType = inferLipProductType(resolved);
+      const opt = getLipTypeOpticalDefaults(lipType, resolved.finish, preset.creaseRetention);
+      setActiveShades((prev) => ({ ...prev, lipstick: resolved }));
+      setMakeupConfig((prev) => ({
+        ...prev,
+        lipstick: {
+          ...prev.lipstick,
+          shadeId: resolved.id,
+          hex: resolved.hex,
+          finish: resolved.finish,
+          applicationStyle: opt.applicationStyle,
+          intensity: edition?.intensityOverride ?? opt.intensity,
+          glossOverride:
+            edition?.glossOverride !== undefined ? edition.glossOverride : opt.glossOverride,
+          creaseRetention: IS_LIP_ONLY_EDITION
+            ? 0
+            : (edition?.creaseRetention ?? opt.creaseRetention),
+          feathering: opt.feathering
+        }
+      }));
+    },
+    []
+  );
+
   const handleApplyCustomShade = useCallback(
     (hex: string, finish: FinishType) => {
       const customShade: CosmeticProductShade = {
@@ -459,7 +506,7 @@ export function App() {
             hex,
             finish,
             glossOverride: -1,
-            creaseRetention: preset.creaseRetention
+            creaseRetention: IS_LIP_ONLY_EDITION ? 0 : preset.creaseRetention
           }
         }));
       } else if (activeCategory === 'blush') {
@@ -491,17 +538,19 @@ export function App() {
     const lip = activeShades.lipstick;
     if (!lip) return;
     const preset = FINISH_PRESETS[lip.finish];
+    const lipType = inferLipProductType(lip);
+    const opt = getLipTypeOpticalDefaults(lipType, lip.finish, preset.creaseRetention);
     setMakeupConfig((prev) => ({
       ...prev,
       lipstick: {
         ...prev.lipstick,
         hex: lip.hex,
         finish: lip.finish,
-        applicationStyle: 'full',
-        intensity: 0.78,
-        glossOverride: -1,
-        creaseRetention: preset.creaseRetention,
-        feathering: 0.48,
+        applicationStyle: opt.applicationStyle,
+        intensity: opt.intensity,
+        glossOverride: opt.glossOverride,
+        creaseRetention: IS_LIP_ONLY_EDITION ? 0 : opt.creaseRetention,
+        feathering: opt.feathering,
         ambientMatch: 0.62
       }
     }));
@@ -592,8 +641,9 @@ export function App() {
         }}
       />
 
-      {/* Top Studio Header */}
-      <header className="shrink-0 z-30 border-b border-[#E7E0D9] bg-white/92 backdrop-blur-md pt-[env(safe-area-inset-top)]">
+      {/* Top Studio Header (Hidden in Lip-Only Initial Edition to prevent status bar overlap; actions live in Bottom Dock) */}
+      {!IS_LIP_ONLY_EDITION && (
+        <header className="shrink-0 z-30 border-b border-[#E7E0D9] bg-white/92 backdrop-blur-md pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-1.5 sm:gap-3 px-2 sm:px-6 py-1.5 sm:py-2.5">
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink-0">
             <div className="flex h-7 w-7 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8C1D35] to-[#5E1122] text-white shadow-xs">
@@ -749,17 +799,32 @@ export function App() {
           </div>
         </div>
       </header>
+      )}
 
-      {/* Main Responsive App Workspace: Full-Face Makeup */}
+      {/* Main Responsive App Workspace */}
       <main
         ref={mainStageRef}
         style={{ '--sheet-pct': `${mobileSheetPct}%` } as CSSProperties}
-        className={`mx-auto w-full max-w-[1600px] flex-1 min-h-0 flex-col lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-1.5 sm:gap-4 p-1.5 sm:p-5 overflow-hidden ${
-          studioMode === 'makeup' ? 'flex lg:grid' : 'hidden'
+        className={`mx-auto w-full max-w-[1600px] flex-1 min-h-0 flex-col ${
+          IS_LIP_ONLY_EDITION
+            ? 'gap-1.5 p-1.5 sm:p-4'
+            : 'lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-1.5 sm:gap-4 p-1.5 sm:p-5'
+        } overflow-hidden ${
+          IS_LIP_ONLY_EDITION || studioMode === 'makeup'
+            ? IS_LIP_ONLY_EDITION
+              ? 'flex'
+              : 'flex lg:grid'
+            : 'hidden'
         }`}
       >
         {/* Left / Top: Interactive Photo Stage */}
-        <section className="flex-1 min-h-0 lg:flex-none lg:h-full lg:col-span-7 overflow-hidden">
+        <section
+          className={
+            IS_LIP_ONLY_EDITION
+              ? 'flex-1 min-h-0 overflow-hidden'
+              : 'flex-1 min-h-0 lg:flex-none lg:h-full lg:col-span-7 overflow-hidden'
+          }
+        >
           <PhotoStage
             canvasRef={canvasRef}
             hasPhoto={Boolean(sourceCanvas)}
@@ -796,10 +861,12 @@ export function App() {
               setCompareShades((prev) => prev.filter((s) => s.id !== id))
             }
             onApplyShade={handleSelectShade}
+            onClearPhoto={IS_LIP_ONLY_EDITION ? handleResetAll : undefined}
           />
         </section>
 
-        {/* Right / Bottom: Movable Vertical 3-Column Full-Face Cosmetic Panel */}
+        {/* Right / Bottom: Full Edition 3-Column Cosmetic Panel */}
+        {!IS_LIP_ONLY_EDITION && (
         <section
           className={`h-[var(--sheet-pct)] shrink-0 lg:shrink lg:h-full lg:col-span-5 min-h-0 overflow-hidden ${
             isDraggingSheet ? '' : 'transition-[height] duration-200 ease-out lg:transition-none'
@@ -856,7 +923,45 @@ export function App() {
             onToggleUndertoneFilter={() => setFilterByUndertone((v) => !v)}
           />
         </section>
+        )}
       </main>
+
+      {/* Initial Lip-Only Edition: Compact 3-Button Collapsible Dock */}
+      {IS_LIP_ONLY_EDITION && (
+        <LipInitialDock
+          shades={catalogs.lipstick || INITIAL_LIPSTICKS}
+          activeLipShade={activeShades.lipstick || null}
+          lipstickConfig={makeupConfig.lipstick}
+          hasPhoto={Boolean(sourceCanvas)}
+          favorites={favorites}
+          compareIds={compareIds}
+          skinDiagnosis={analysis?.skinDiagnosis ?? null}
+          licenseState={licenseState}
+          canInstallPwa={Boolean(installPrompt)}
+          showIosAddGuide={!installPrompt && isIosWebNotStandalone}
+          onSelectShadeWithEdition={handleApplyShadeWithEdition}
+          onApplyCustomShade={handleApplyCustomShade}
+          onChangeLipstick={(patch) =>
+            setMakeupConfig((prev) => ({
+              ...prev,
+              lipstick: { ...prev.lipstick, ...patch }
+            }))
+          }
+          onResetLipstickOfficial={handleResetLipstickOfficial}
+          onClearLipstick={() => handleClearCategory('lipstick')}
+          onToggleFavorite={handleToggleFavorite}
+          onToggleCompare={handleToggleCompare}
+          onOpenLicenseGate={() => setLicenseModalOpen(true)}
+          onExportPng={handleExportPng}
+          onUploadPhoto={() => headerFileInputRef.current?.click()}
+          onOpenCamera={() => {
+            setCameraCaptureHandler(null);
+            setCameraOpen(true);
+          }}
+          onInstallPwa={handleInstallPwa}
+          onOpenIosGuide={() => setIosInstallGuideOpen(true)}
+        />
+      )}
 
       {/* Main Responsive App Workspace: Full-Body Wardrobe Try-On & 3D 360° (Full Edition only) */}
       {!IS_LIP_ONLY_EDITION && wardrobeMounted && (

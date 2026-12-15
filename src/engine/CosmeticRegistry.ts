@@ -2,6 +2,81 @@ import type { ColorFamily, FinishType, SkinUndertone } from './colorScience';
 
 export type CosmeticCategory = 'lipstick' | 'blush' | 'eyeshadow' | 'brow' | 'foundation';
 
+export type LipProductType =
+  | 'lipstick'
+  | 'liquid'
+  | 'mud'
+  | 'tint'
+  | 'gloss'
+  | 'oil'
+  | 'balm';
+
+export interface LipProductTypeMeta {
+  id: LipProductType;
+  labelZh: string;
+  shortLabelZh: string;
+  labelEn: string;
+  opticalHintZh: string;
+}
+
+export const LIP_PRODUCT_TYPES: LipProductTypeMeta[] = [
+  {
+    id: 'lipstick',
+    labelZh: '唇膏',
+    shortLabelZh: '唇膏',
+    labelEn: 'Lipstick',
+    opticalHintZh: '均衡显色与柔和唇缘过渡'
+  },
+  {
+    id: 'liquid',
+    labelZh: '唇釉',
+    shortLabelZh: '唇釉',
+    labelEn: 'Liquid Lipstick',
+    opticalHintZh: '高饱和液态成膜，唇线利落饱满'
+  },
+  {
+    id: 'mud',
+    labelZh: '唇泥',
+    shortLabelZh: '唇泥',
+    labelEn: 'Lip Mud',
+    opticalHintZh: '云朵哑光微晕染，柔焦填平唇纹'
+  },
+  {
+    id: 'tint',
+    labelZh: '染唇液/唇露',
+    shortLabelZh: '染唇液',
+    labelEn: 'Lip Stain / Tint',
+    opticalHintZh: '轻透水染服帖，透出原生唇肌理'
+  },
+  {
+    id: 'gloss',
+    labelZh: '唇蜜/唇彩',
+    shortLabelZh: '唇蜜',
+    labelEn: 'Lip Gloss',
+    opticalHintZh: '高透丰盈玻璃高光，水润立体'
+  },
+  {
+    id: 'oil',
+    labelZh: '唇油',
+    shortLabelZh: '唇油',
+    labelEn: 'Lip Oil',
+    opticalHintZh: '清透精华级镜面水油光膜'
+  },
+  {
+    id: 'balm',
+    labelZh: '有色润唇膏',
+    shortLabelZh: '润唇膏',
+    labelEn: 'Tinted Lip Balm',
+    opticalHintZh: '伪素颜血色润泽，自然透唇色'
+  }
+];
+
+export const LIP_PRODUCT_TYPE_MAP: Record<LipProductType, LipProductTypeMeta> =
+  Object.fromEntries(LIP_PRODUCT_TYPES.map((t) => [t.id, t])) as Record<
+    LipProductType,
+    LipProductTypeMeta
+  >;
+
 export type LipApplicationStyle = 'full' | 'gradient' | 'blurred';
 export type BlushStyle = 'apple' | 'draped' | 'sunkissed';
 export type EyeshadowStyle = 'natural' | 'smoky' | 'cat';
@@ -21,6 +96,134 @@ export interface CosmeticProductShade {
   recommendedUndertones: SkinUndertone[];
   isIconic: boolean;
   source?: string;
+  lipType?: LipProductType;
+  editionId?: string;
+  editionTag?: string;
+}
+
+export interface LipTypeOpticalDefaults {
+  applicationStyle: LipApplicationStyle;
+  intensity: number;
+  glossOverride: number; // -1 means follow finish preset
+  creaseRetention: number;
+  feathering: number;
+}
+
+/**
+ * 根据口红细分品类（唇膏/唇釉/唇泥/染唇液/唇蜜/唇油/有色润唇膏）推断对应的物理光学默认参数，
+ * 使不同质地品类的上脸模拟更具真实区分度。
+ */
+export function inferLipProductType(shade: CosmeticProductShade): LipProductType {
+  if (shade.lipType) return shade.lipType;
+  const text = `${shade.series} ${shade.name}`.toLowerCase();
+
+  // 1. 唇油 (Lip Oil)
+  if (/(lip oil|glow oil|comfort oil|plumping oil|tint-in-oil|唇油|美唇油|润唇油|蜂悦润唇油)/.test(text)) {
+    return 'oil';
+  }
+  // 2. 唇泥 (Lip Mud / Whipped clay / Powder Kiss Liquid / Air Matte)
+  if (/(lip mud|唇泥|空气唇霜|powder kiss liquid|air matte|cloud lip|柔雾唇泥|致哑雾面唇泥)/.test(text)) {
+    return 'mud';
+  }
+  // 3. 有色润唇膏 (Tinted Lip Balm / Lip Glow / Baume / Almost Lipstick / Butterglow / Candy Glaze)
+  if (
+    /(lip balm|lip glow(?! oil)|almost lipstick|coco baume|rose perfecto|bee glow(?! oil)|butterglow|candy glaze|loveshine|extra lip tint|extra lip tinted|tendertalk|润唇膏|护唇膏|美唇膏|变色唇膏|润唇棒|水光唇冻|润唇系列)/.test(
+      text
+    )
+  ) {
+    return 'balm';
+  }
+  // 4. 染唇液 / 唇露 (Lip Stain / Lip Tint / Water Tint / Benetint / Rouge Allure Ink)
+  if (
+    /(lip stain|lip tint|water tint|juicy lasting|glasting water|benetint|lovetint|floratint|chachatint|rouge allure ink|tatouage|染唇|唇露|果汁镜面|水膜唇釉)/.test(
+      text
+    )
+  ) {
+    return 'tint';
+  }
+  // 5. 唇蜜 / 唇彩 (Lip Gloss / Lipglass / Maximizer / Gloss Bomb / Gloss Luxe / Collagen Lip Bath / 冰熨斗)
+  if (
+    /(lip gloss|lipglass|lip maximizer|gloss bomb|gloss luxe|coco gloss|lip bath|ultra-gloss|lip serum|oil-infused.*gloss|丰唇蜜|唇蜜|唇彩|冰熨斗)/.test(
+      text
+    )
+  ) {
+    return 'gloss';
+  }
+  // 6. 唇釉 (Liquid Lipstick / Lip Lacquer / Lip Maestro / Vernis / Laque / Duo Ultra Tenue / Liquirosso / Locked Kiss Ink)
+  if (
+    /(liquid lip|lip lacquer|lip maestro|vernis|ecstasy lacquer|rouge allure laque|duo ultra tenue|cream velvet|liquide mat|liquirosso|locked kiss ink|velvet lip tint|powermatte|唇釉|唇霜|唇颊霜)/.test(
+      text
+    )
+  ) {
+    return 'liquid';
+  }
+  return 'lipstick';
+}
+
+export function getLipTypeOpticalDefaults(
+  lipType: LipProductType,
+  finish: FinishType,
+  presetCreaseRetention: number
+): LipTypeOpticalDefaults {
+  switch (lipType) {
+    case 'liquid':
+      return {
+        applicationStyle: 'full',
+        intensity: finish === 'gloss' ? 0.84 : 0.88,
+        glossOverride: finish === 'gloss' ? 0.9 : finish === 'velvet' ? 0.14 : -1,
+        creaseRetention: finish === 'gloss' ? 0.34 : Math.min(0.76, presetCreaseRetention),
+        feathering: 0.32
+      };
+    case 'mud':
+      return {
+        applicationStyle: 'blurred',
+        intensity: 0.82,
+        glossOverride: 0.02,
+        creaseRetention: 0.66,
+        feathering: 0.78
+      };
+    case 'tint':
+      return {
+        applicationStyle: 'full',
+        intensity: 0.64,
+        glossOverride: finish === 'gloss' || finish === 'sheer' ? 0.62 : 0.2,
+        creaseRetention: 0.78,
+        feathering: 0.62
+      };
+    case 'gloss':
+      return {
+        applicationStyle: 'full',
+        intensity: 0.52,
+        glossOverride: 0.96,
+        creaseRetention: 0.28,
+        feathering: 0.44
+      };
+    case 'oil':
+      return {
+        applicationStyle: 'full',
+        intensity: 0.38,
+        glossOverride: 1.0,
+        creaseRetention: 0.24,
+        feathering: 0.56
+      };
+    case 'balm':
+      return {
+        applicationStyle: 'full',
+        intensity: 0.44,
+        glossOverride: 0.52,
+        creaseRetention: 0.74,
+        feathering: 0.64
+      };
+    case 'lipstick':
+    default:
+      return {
+        applicationStyle: 'full',
+        intensity: 0.78,
+        glossOverride: -1,
+        creaseRetention: presetCreaseRetention,
+        feathering: 0.46
+      };
+  }
 }
 
 export type LipstickShade = CosmeticProductShade;

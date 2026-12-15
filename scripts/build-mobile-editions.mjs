@@ -63,22 +63,27 @@ async function main() {
   const initialRoot = path.join(ROOT, '初版app');
   const initialApkDest = path.join(initialRoot, 'Atelier-Lip-初版-Android.apk');
   const initialWebDest = path.join(initialRoot, '网页版');
+  const lipOnlyFlag = process.argv.includes('--lip-only');
 
   // 1. Icons (PNG/ICO)
   run('node scripts/generate-icons.mjs');
 
-  // 2. Full Edition (Atelier Studio: Makeup + 3D Wardrobe + Offline Key)
-  console.log('\n=== Phase 1: Building Full Edition (Android APK + Web Edition) ===');
-  run('npm run build', ROOT, { VITE_APP_EDITION: 'full', VITE_FORCE_LICENSE_GATE: 'true' });
-  await copyDirClean(distDir, fullWebDest);
-  console.log(`[ok] Full Web Edition saved -> ${fullWebDest}`);
+  if (!lipOnlyFlag) {
+    // 2. Full Edition (Atelier Studio: Makeup + 3D Wardrobe + Offline Key)
+    console.log('\n=== Phase 1: Building Full Edition (Android APK + Web Edition) ===');
+    run('npm run build', ROOT, { VITE_APP_EDITION: 'full', VITE_FORCE_LICENSE_GATE: 'true' });
+    await copyDirClean(distDir, fullWebDest);
+    console.log(`[ok] Full Web Edition saved -> ${fullWebDest}`);
 
-  run('npx cap sync android', ROOT);
-  run('gradlew.bat assembleDebug --no-daemon', androidDir);
+    run('npx cap sync android', ROOT);
+    run('gradlew.bat assembleDebug --no-daemon', androidDir);
 
-  await fs.mkdir(path.dirname(fullApkDest), { recursive: true });
-  await fs.copyFile(apkOutput, fullApkDest);
-  console.log(`[ok] Full APK saved -> ${fullApkDest}`);
+    await fs.mkdir(path.dirname(fullApkDest), { recursive: true });
+    await fs.copyFile(apkOutput, fullApkDest);
+    console.log(`[ok] Full APK saved -> ${fullApkDest}`);
+  } else {
+    console.log('\n[skip] --lip-only flag set: skipping Full Edition build.');
+  }
 
   // 3. Initial Lip-Only Edition (Atelier Lip 初版: Lipstick-Only + Offline Key)
   console.log('\n=== Phase 2: Building Lip-Only Edition (初版app APK + 网页版) ===');

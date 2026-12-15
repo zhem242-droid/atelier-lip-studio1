@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, X } from 'lucide-react';
+import { Camera, Sun, X } from 'lucide-react';
 
 interface CameraModalProps {
   open: boolean;
@@ -74,6 +74,18 @@ export const CameraModal: React.FC<CameraModalProps> = ({ open, onClose, onCaptu
           </button>
         </div>
 
+        {/* Lighting reminder banner for accurate lip color try-on */}
+        <div
+          data-testid="camera-lighting-reminder"
+          className="flex items-start gap-2 bg-amber-50 border-b border-amber-200/80 px-4 py-2.5 text-[11px] leading-snug text-amber-900"
+        >
+          <Sun className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+          <span>
+            <strong className="font-semibold">拍照打光提醒：</strong>
+            请尽量面向自然光或开启正面补光，避免背光与嘴唇阴影影响试色效果。
+          </span>
+        </div>
+
         <div className="relative bg-[#1C1817] aspect-[4/3] flex items-center justify-center overflow-hidden">
           {error ? (
             <p className="px-6 text-center text-xs text-white/85 leading-relaxed">{error}</p>
@@ -90,8 +102,8 @@ export const CameraModal: React.FC<CameraModalProps> = ({ open, onClose, onCaptu
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <div className="h-64 w-48 rounded-[50%] border-2 border-dashed border-white/55 shadow-[0_0_0_9999px_rgba(0,0,0,0.22)]" />
               </div>
-              <span className="pointer-events-none absolute bottom-3 rounded-full bg-black/50 px-3 py-1 text-[11px] text-white/90">
-                请保持光线均匀，面部正对镜头
+              <span className="pointer-events-none absolute bottom-3 rounded-full bg-black/55 px-3 py-1 text-[11px] text-white/95">
+                尽量正面打光 · 避免嘴唇阴影 · 面部正对镜头
               </span>
             </>
           )}

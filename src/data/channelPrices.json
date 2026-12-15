@@ -1,0 +1,7 @@
+{
+  "_readme": "渠道价配置文件（单位：人民币元）。优先级从高到低：byShadeEdition > byShade > byBrandSeries > byBrand。当前默认留空，待确定渠道价后填入对应数字即可自动生效；未填写时 App 显示「待定价 · 进群询价」。示例：\"byBrand\": { \"dior\": 288 } 或 \"byShade\": { \"lipstick-mac-602-chili-小辣椒砖红-matte-子弹头经典哑光\": 135 }",
+  "byShadeEdition": {},
+  "byShade": {},
+  "byBrandSeries": {},
+  "byBrand": {}
+}

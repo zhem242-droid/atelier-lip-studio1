@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { FINISH_PRESETS } from '../engine/colorScience';
+import { IS_LIP_ONLY_EDITION } from '../config/edition';
 import type { LipstickConfig, LipstickShade } from '../engine/CosmeticRegistry';
 import type { FaceAnalysisResult } from '../engine/FaceAnalyzer';
 import { LipstickWebGLRenderer } from '../engine/LipstickWebGLRenderer';
@@ -67,7 +68,7 @@ export const CompareGrid: React.FC<CompareGridProps> = ({
         hex: shade.hex,
         finish: shade.finish,
         glossOverride: -1,
-        creaseRetention: preset.creaseRetention
+        creaseRetention: IS_LIP_ONLY_EDITION ? baseConfig.creaseRetention : preset.creaseRetention
       };
       renderer.render(cfg, analysis, 0);
 

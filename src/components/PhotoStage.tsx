@@ -10,6 +10,8 @@ import {
   SlidersHorizontal,
   Sparkles,
   SplitSquareHorizontal,
+  Sun,
+  X,
   ZoomIn,
   ZoomOut
 } from 'lucide-react';
@@ -62,6 +64,7 @@ interface PhotoStageProps {
   onToggleUndertoneFilter: () => void;
   onRemoveCompareShade: (shadeId: string) => void;
   onApplyShade: (shade: LipstickShade) => void;
+  onClearPhoto?: () => void;
 }
 
 export const PhotoStage: React.FC<PhotoStageProps> = ({
@@ -97,7 +100,8 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
   onResetContour,
   onToggleUndertoneFilter,
   onRemoveCompareShade,
-  onApplyShade
+  onApplyShade,
+  onClearPhoto
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const stageBoxRef = useRef<HTMLDivElement | null>(null);
@@ -505,6 +509,14 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
               <Sparkles className="h-3.5 w-3.5" />
               先用内置演示模特照体验试色
             </button>
+
+            <div
+              data-testid="photo-lighting-tip"
+              className="mt-2.5 sm:mt-3.5 inline-flex items-start gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/90 px-3 py-1.5 text-left text-[10.5px] leading-snug text-amber-900 max-w-xs"
+            >
+              <Sun className="h-3.5 w-3.5 shrink-0 text-amber-600 mt-0.5" />
+              <span>拍照试色提醒：请尽量正面打光或在自然光下拍摄，避免嘴唇阴影影响试色效果</span>
+            </div>
           </div>
         ) : (
           <>
@@ -555,7 +567,11 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
               <canvas
                 ref={canvasRef}
                 data-testid="tryon-canvas"
-                className="block h-full w-full max-h-[calc(100vh-195px)] object-contain"
+                className={`block h-full w-full object-contain ${
+                  IS_LIP_ONLY_EDITION
+                    ? 'max-h-[calc(100dvh-125px)]'
+                    : 'max-h-[calc(100vh-195px)]'
+                }`}
               />
 
               {/* Contour Adjust Draggable Handles */}
@@ -636,7 +652,47 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
                   </span>
                 </div>
               )}
+
+              {/* Clear Uploaded Photo Button (top-right corner of the photo when unzoomed) */}
+              {onClearPhoto && zoomScale <= 1.05 && (
+                <button
+                  type="button"
+                  data-testid="clear-photo-btn"
+                  aria-label="清除照片"
+                  title="清除照片"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClearPhoto();
+                  }}
+                  className="absolute top-2.5 right-2.5 z-30 inline-flex items-center gap-1 rounded-full bg-black/60 backdrop-blur-xs border border-white/25 px-2.5 py-1 text-[11px] font-semibold text-white shadow-md hover:bg-black/80 active:scale-95 transition-all cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>清除</span>
+                </button>
+              )}
             </div>
+
+            {/* Clear Uploaded Photo Button fallback when zoomed in */}
+            {onClearPhoto && zoomScale > 1.05 && (
+              <button
+                type="button"
+                data-testid="clear-photo-btn"
+                aria-label="清除照片"
+                title="清除照片"
+                onPointerDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClearPhoto();
+                }}
+                className="absolute top-3 right-3 z-30 inline-flex items-center gap-1 rounded-full bg-black/65 backdrop-blur-xs border border-white/25 px-2.5 py-1 text-[11px] font-semibold text-white shadow-md hover:bg-black/80 active:scale-95 transition-all cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>清除</span>
+              </button>
+            )}
 
             {/* Active Full-Face Look Floating Pill (hidden in split mode to avoid overlapping split labels) */}
             {(activeCatShade || activeLayers.length > 0) && !holdingOriginal && viewMode !== 'split' && (
@@ -653,7 +709,8 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
                       }}
                     />
                     <span className="text-[11px] font-medium">
-                      {activeCatShade.brandEn} #{activeCatShade.code} ·{' '}
+                      {activeCatShade.brandEn} #{activeCatShade.code}
+                      {activeCatShade.editionTag ? ` · ${activeCatShade.editionTag}` : ''} ·{' '}
                       {activeCategory === 'lipstick'
                         ? FINISH_PRESETS[makeupConfig.lipstick.finish].labelZh
                         : FINISH_PRESETS[activeCatShade.finish].labelZh}
@@ -675,7 +732,11 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
             )}
 
             {adjustingContour && (
-              <div className="absolute top-3 right-4 z-10 flex items-center gap-2 rounded-full bg-white/95 border border-[#EAE2DD] px-3 py-1 text-[11px] shadow-sm">
+              <div
+                className={`absolute ${
+                  onClearPhoto ? 'top-12 right-3' : 'top-3 right-4'
+                } z-10 flex items-center gap-2 rounded-full bg-white/95 border border-[#EAE2DD] px-3 py-1 text-[11px] shadow-sm`}
+              >
                 <span className="text-[#4E4441]">拖拽红/黄点微调唇线</span>
                 <button
                   type="button"

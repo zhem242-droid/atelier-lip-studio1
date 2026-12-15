@@ -1,3 +1,4 @@
+import { exec } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -7,8 +8,15 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-const targetArg = process.argv[2] || 'dist-web';
-const port = Number(process.argv[3] || 4173);
+const rawArgs = process.argv.slice(2);
+const shouldOpen = rawArgs.includes('--open');
+const positional = rawArgs.filter((a) => !a.startsWith('--'));
+const isLipOnlyFlag = rawArgs.includes('--lip-only');
+
+const targetArg = isLipOnlyFlag
+  ? path.join(ROOT, '初版app', '网页版')
+  : positional[0] || 'dist-web';
+const port = Number((isLipOnlyFlag ? positional[0] : positional[1]) || 4173);
 const rootDir = path.isAbsolute(targetArg) ? targetArg : path.resolve(ROOT, targetArg);
 
 if (!fs.existsSync(rootDir)) {
@@ -95,4 +103,14 @@ server.listen(port, '0.0.0.0', () => {
     }
   }
   console.log('\n提示：iPhone 在同一 Wi-Fi 下用 Safari 打开上方局域网地址即可体验（支持离线卡密激活）。\n');
+  if (shouldOpen) {
+    const url = `http://127.0.0.1:${port}`;
+    const cmd =
+      process.platform === 'win32'
+        ? `start "" "${url}"`
+        : process.platform === 'darwin'
+        ? `open "${url}"`
+        : `xdg-open "${url}"`;
+    exec(cmd, () => {});
+  }
 });
