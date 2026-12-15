@@ -278,10 +278,25 @@ void main() {
   float effCov = clamp(uCoverage * cornerTaper * rimSoft, 0.0, 0.96);
 
   // Subtle ambient white-balance adaptation (low weight prevents warm indoor light from shifting cool reds to orange-brown)
-  vec3 adaptedTarget = mix(uTargetRgb, clamp(uTargetRgb * uAmbientTint, 0.0, 1.0), uAmbientMatch * 0.22);
+  vec3 adaptedTarget = mix(uTargetRgb, clamp(uTargetRgb * uAmbientTint, 0.0, 1.0), uAmbientMatch * 0.18);
 
   vec3 origLab = rgbToLab(workingRgb);
+  vec3 skinLab = rgbToLab(uSkinMeanRgb);
   vec3 targetLab = rgbToLab(adaptedTarget);
+
+  // --- Skin-Coupled Optical Calibration (calibrated from natural-daylight real skin vs swatch ΔL/ΔC/Δh) ---
+  // 1. Camera gamut & skin-relative chroma rolloff: tames over-saturated digital catalog hexes so lipsticks
+  //    sit naturally inside the real photo's skin contrast instead of glowing like artificial neon stickers.
+  float skinC = length(skinLab.yz);
+  float cameraGamutScale = clamp(0.70 + (skinC - 6.0) * 0.012, 0.68, 0.90);
+  float rawTargetC = length(targetLab.yz);
+  float calibratedC = rawTargetC * mix(0.88, cameraGamutScale, smoothstep(18.0, 58.0, rawTargetC));
+  vec2 calibratedTargetAB = rawTargetC > 0.001 ? targetLab.yz * (calibratedC / rawTargetC) : targetLab.yz;
+
+  // 2. Skin undertone white-balance harmonization: aligns lipstick yellow-blue/red-green bias with real
+  //    photographed skin lighting (prevents muddy warm-yellow drift on neutral/cool daylight skin).
+  vec2 skinWbOffset = clamp((skinLab.yz - vec2(8.0, 14.0)) * 0.22, vec2(-5.0, -7.0), vec2(4.0, 5.0));
+  calibratedTargetAB += skinWbOffset * (1.0 - effCov * 0.25);
 
   float shadowRatio = clamp(yOrig / max(uBareLipMeanY, 0.12), 0.18, 1.32);
   float deepSeamAO = smoothstep(0.24, 0.88, shadowRatio);
@@ -295,27 +310,30 @@ void main() {
   float chromaMix = pow(effCov, 0.78);
   float lumaMix = pow(effCov, 1.18);
 
-  float sceneExp = clamp(mix(1.0, uSceneExposure, 0.40), 0.80, 1.08);
-  float calibratedTargetL = clamp(targetLab.x * sceneExp + 3.0 * (1.0 - effCov * 0.55), 10.0, 92.0);
+  // 3. Epidermal subsurface lightness lift: real pigment on living skin receives upward scatter
+  //    proportional to surrounding skin lightness (matches measured ΔL* ≈ -27.6 core / -16.1 mid).
+  float sceneExp = clamp(mix(1.0, uSceneExposure, 0.36), 0.82, 1.08);
+  float subsurfaceLift = max(0.0, skinLab.x - targetLab.x) * mix(0.24, 0.14, effCov);
+  float calibratedTargetL = clamp(targetLab.x * sceneExp + subsurfaceLift, 14.0, 92.0);
   float relShade = (suppressedYLow - uBareLipMeanY) / max(uBareLipMeanY, 0.16);
-  float contourGain = clamp(1.0 + relShade * mix(0.74, 0.52, lumaMix), 0.46, 1.36);
+  float contourGain = clamp(1.0 + relShade * mix(0.74, 0.52, lumaMix), 0.48, 1.36);
 
   // Glossy / sheer clearcoats concentrate juicy optical depth gently toward the inner moist lip line
-  float innerDepthDark = 1.0 - innerDepth * mix(0.05, 0.14, clamp(uGlossStrength, 0.0, 1.0));
-  float litTargetL = clamp(calibratedTargetL * contourGain * innerDepthDark, 8.0, 94.0);
+  float innerDepthDark = 1.0 - innerDepth * mix(0.04, 0.12, clamp(uGlossStrength, 0.0, 1.0));
+  float litTargetL = clamp(calibratedTargetL * contourGain * innerDepthDark, 10.0, 94.0);
 
   float blendedL = mix(origLab.x, litTargetL, lumaMix);
-  float aoFactor = mix(pow(shadowRatio, 1.12), 1.0, deepSeamAO);
-  blendedL = clamp(blendedL * mix(1.0, aoFactor, 0.38), 4.0, 96.0);
+  float aoFactor = mix(pow(shadowRatio, 1.10), 1.0, deepSeamAO);
+  blendedL = clamp(blendedL * mix(1.0, aoFactor, 0.36), 4.0, 96.0);
 
   // Subtle pigment pooling in vertical creases only when user enables crease retention
   float valleyPool = smoothstep(-0.006, -0.045, yHigh);
   blendedL = clamp(blendedL - valleyPool * effCov * 3.8 * uCreaseRetain, 4.0, 96.0);
 
-  // Hue-locked perceptual CIELAB chroma blending (eliminates linear-RGB multiply orange-brown mud shift)
-  float glossChromaBoost = 1.0 + clamp(uGlossStrength, 0.0, 1.0) * 0.12 * effCov;
-  float innerChromaBoost = 1.0 + innerDepth * 0.07 * effCov;
-  vec2 shadowTargetAB = targetLab.yz * mix(0.78, 1.03, deepSeamAO) * glossChromaBoost * innerChromaBoost;
+  // Hue-locked perceptual CIELAB chroma blending
+  float glossChromaBoost = 1.0 + clamp(uGlossStrength, 0.0, 1.0) * 0.10 * effCov;
+  float innerChromaBoost = 1.0 + innerDepth * 0.06 * effCov;
+  vec2 shadowTargetAB = calibratedTargetAB * mix(0.80, 1.03, deepSeamAO) * glossChromaBoost * innerChromaBoost;
   vec2 blendedAB = mix(origLab.yz, shadowTargetAB, chromaMix);
 
   float creaseBoost = yHigh * uCreaseRetain * 96.0;

@@ -3969,6 +3969,28 @@
     "source": "curated"
   },
   {
+    "id": "lipstick-chanel-152-shake-冰透砖红玫瑰-rouge-coco-flash-可可小姐炫光唇膏",
+    "category": "lipstick",
+    "brandId": "chanel",
+    "brandName": "香奈儿 Chanel",
+    "brandEn": "Chanel",
+    "series": "Rouge Coco Flash 可可小姐炫光唇膏",
+    "code": "152",
+    "name": "Shake 冰透砖红玫瑰",
+    "hex": "#B0434B",
+    "finish": "gloss",
+    "colorFamily": "brick-orange",
+    "recommendedUndertones": [
+      "warm",
+      "neutral",
+      "cool",
+      "olive"
+    ],
+    "isIconic": true,
+    "source": "curated",
+    "lipType": "lipstick"
+  },
+  {
     "id": "lipstick-chanel-58-rouge-vie-宝石铁锈红-rouge-allure-velvet-炫亮魅力丝绒",
     "category": "lipstick",
     "brandId": "chanel",

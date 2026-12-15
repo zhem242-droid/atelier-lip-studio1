@@ -2176,6 +2176,7 @@ const VERIFIED_SHADE_LAUNCH_DATES: Record<string, string> = {
   'chanel|Rouge Coco Baume 白管有色润唇膏|914': '2022年1月首发（白管润唇膏）',
   'chanel|Rouge Coco Baume 白管有色润唇膏|918': '2022年1月首发（白管润唇膏）',
   'chanel|Rouge Coco Baume 白管有色润唇膏|920': '2022年1月首发（白管润唇膏）',
+  'chanel|Rouge Coco Flash 可可小姐炫光唇膏|152': '2020年5月首发（Rouge Coco Flash 水光砖红）',
   'dior|Addict Lip Glow Oil 魅惑润唇油|001': '2020年1月首发（魅惑润唇油 6ml）',
   'dior|Addict Lip Glow Oil 魅惑润唇油|015': '2020年1月首发（魅惑润唇油 6ml）',
   'dior|Dior Addict Lip Maximizer 魅惑丰唇蜜|009': '2023年1月升级上市（丰唇蜜 6ml）',
