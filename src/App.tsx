@@ -112,6 +112,19 @@ export function App() {
   );
   const [licenseModalOpen, setLicenseModalOpen] = useState(false);
   const [iosInstallGuideOpen, setIosInstallGuideOpen] = useState(false);
+  const [exportToast, setExportToast] = useState<{ ok: boolean; message: string } | null>(null);
+  const exportToastTimerRef = useRef<number | null>(null);
+
+  const showExportToast = useCallback((ok: boolean, message: string) => {
+    setExportToast({ ok, message });
+    if (exportToastTimerRef.current !== null) {
+      window.clearTimeout(exportToastTimerRef.current);
+    }
+    exportToastTimerRef.current = window.setTimeout(() => {
+      setExportToast(null);
+      exportToastTimerRef.current = null;
+    }, 3600);
+  }, []);
 
   const isIosWebNotStandalone = useMemo(() => {
     if (typeof window === 'undefined' || Capacitor.isNativePlatform()) return false;
@@ -620,14 +633,27 @@ export function App() {
     setInnerLip(analysis.defaultInnerLip.map((p) => ({ ...p })));
   }, [analysis]);
 
-  const handleExportPng = () => {
-    if (!rendererRef.current || !sourceCanvas) return;
-    const url = rendererRef.current.exportDataUrl();
-    const lip = activeShades.lipstick;
-    const filename = lip
-      ? `atelier-makeup-${lip.brandEn}-${lip.code}.png`
-      : 'atelier-makeup-look.png';
-    void saveOrShareImage(url, filename, 'Atelier Studio 拟真试妆效果');
+  const handleExportPng = async () => {
+    if (!rendererRef.current || !sourceCanvas) {
+      showExportToast(false, '请先上传人像照片或加载模特图后再导出');
+      return;
+    }
+    try {
+      const url = rendererRef.current.exportDataUrl();
+      const lip = activeShades.lipstick;
+      const safeBrand = (lip?.brandEn || 'look').replace(/[^a-zA-Z0-9_-]/g, '');
+      const safeCode = (lip?.code || '').replace(/[^a-zA-Z0-9_-]/g, '');
+      const filename = lip
+        ? `atelier-lip-${safeBrand}-${safeCode}.png`
+        : 'atelier-lip-look.png';
+      const res = await saveOrShareImage(url, filename, 'Atelier Lip 拟真试妆效果');
+      if (res.method !== 'cancelled') {
+        showExportToast(res.ok, res.message);
+      }
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      showExportToast(false, `导出图片失败：${detail}`);
+    }
   };
 
   const handleResetAll = () => {
@@ -1091,6 +1117,19 @@ export function App() {
               知道了
             </button>
           </div>
+        </div>
+      )}
+      {exportToast && (
+        <div
+          role="status"
+          data-testid="export-toast"
+          className={`fixed top-4 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] rounded-2xl px-4 py-2.5 text-xs font-semibold shadow-lg border backdrop-blur-md transition-all ${
+            exportToast.ok
+              ? 'bg-[#1A1615]/92 text-white border-white/15'
+              : 'bg-rose-700/95 text-white border-rose-400/40'
+          }`}
+        >
+          {exportToast.message}
         </div>
       )}
     </div>

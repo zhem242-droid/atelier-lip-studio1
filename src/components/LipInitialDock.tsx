@@ -200,6 +200,7 @@ export const LipInitialDock: React.FC<LipInitialDockProps> = ({
   const [copiedDeviceId, setCopiedDeviceId] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [copiedWechatId, setCopiedWechatId] = useState<string | null>(null);
+  const [qrSaveNotice, setQrSaveNotice] = useState<string | null>(null);
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
 
   const [showAdvancedAdjust, setShowAdvancedAdjust] = useState(false);
@@ -1567,6 +1568,14 @@ export const LipInitialDock: React.FC<LipInitialDockProps> = ({
                 </button>
               </div>
 
+              <div
+                data-testid="dock-camera-tips"
+                className="rounded-xl border border-amber-200/75 bg-amber-50/80 px-3 py-2 space-y-1 text-[10.5px] leading-snug text-amber-900"
+              >
+                <div>• 拍照请尽量正面打光或自然光下拍摄，避免嘴唇阴影影响试色</div>
+                <div>• 可以化妆拍摄，以选择适合自己妆造的口红</div>
+              </div>
+
               {activeLipShade && (
                 <button
                   type="button"
@@ -2001,18 +2010,27 @@ export const LipInitialDock: React.FC<LipInitialDockProps> = ({
               />
               <button
                 type="button"
-                onClick={() => {
-                  void saveOrShareImage(
+                onClick={async () => {
+                  const res = await saveOrShareImage(
                     CONTACT_ADMIN_QR_SRC,
                     'atelier-lip-admin-wechat-qr.png',
                     '管理员微信二维码'
                   );
+                  if (res.method !== 'cancelled') {
+                    setQrSaveNotice(res.message);
+                    setTimeout(() => setQrSaveNotice(null), 3500);
+                  }
                 }}
                 className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D9] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1A1615] hover:bg-[#F3EEE9] cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5 text-[#8C1D35]" />
                 保存管理员二维码（微信扫一扫添加）
               </button>
+              {qrSaveNotice && (
+                <div className="mt-1.5 text-[10.5px] font-medium text-emerald-700 text-center">
+                  {qrSaveNotice}
+                </div>
+              )}
             </div>
 
             {/* Admin WeChat IDs with One-Tap Copy */}

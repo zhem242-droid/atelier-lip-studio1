@@ -875,6 +875,9 @@ export class LipstickWebGLRenderer {
   }
 
   exportDataUrl(): string {
+    if (this.gl) {
+      this.gl.finish();
+    }
     return this.canvas.toDataURL('image/png', 0.96);
   }
 

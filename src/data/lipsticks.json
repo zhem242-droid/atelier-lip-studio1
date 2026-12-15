@@ -29,7 +29,7 @@
     "series": "Cremesheen 子弹头润泽细闪（经典停产收藏）",
     "code": "207",
     "name": "Dare You 宝石红细闪",
-    "hex": "#8B1B2E",
+    "hex": "#8D2541",
     "finish": "shimmer",
     "colorFamily": "classic-red",
     "recommendedUndertones": [
@@ -40,7 +40,14 @@
     ],
     "isIconic": true,
     "source": "curated",
-    "lipType": "lipstick"
+    "lipType": "lipstick",
+    "lab_d65": [
+      33.0,
+      44.2,
+      6.8
+    ],
+    "specular_intensity": 0.62,
+    "specular_roughness": 0.2
   },
   {
     "id": "lipstick-mac-706-relentlessly-red-珊瑚玫红-retro-matte-子弹头复古哑光",

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Sun, X } from 'lucide-react';
+import { Camera, Sparkles, Sun, X } from 'lucide-react';
 
 interface CameraModalProps {
   open: boolean;
@@ -74,16 +74,25 @@ export const CameraModal: React.FC<CameraModalProps> = ({ open, onClose, onCaptu
           </button>
         </div>
 
-        {/* Lighting reminder banner for accurate lip color try-on */}
+        {/* Lighting & makeup reminder banner for accurate lip color try-on */}
         <div
           data-testid="camera-lighting-reminder"
-          className="flex items-start gap-2 bg-amber-50 border-b border-amber-200/80 px-4 py-2.5 text-[11px] leading-snug text-amber-900"
+          className="space-y-1.5 bg-amber-50 border-b border-amber-200/80 px-4 py-2.5 text-[11px] leading-snug text-amber-900"
         >
-          <Sun className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
-          <span>
-            <strong className="font-semibold">拍照打光提醒：</strong>
-            请尽量面向自然光或开启正面补光，避免背光与嘴唇阴影影响试色效果。
-          </span>
+          <div className="flex items-start gap-2">
+            <Sun className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+            <span>
+              <strong className="font-semibold">拍照打光提醒：</strong>
+              请尽量面向自然光或开启正面补光，避免背光与嘴唇阴影影响试色效果。
+            </span>
+          </div>
+          <div data-testid="camera-makeup-reminder" className="flex items-start gap-2">
+            <Sparkles className="h-4 w-4 shrink-0 text-[#9E2A3B] mt-0.5" />
+            <span>
+              <strong className="font-semibold">妆造搭配提醒：</strong>
+              可以化妆拍摄，以选择适合自己妆造的口红。
+            </span>
+          </div>
         </div>
 
         <div className="relative bg-[#1C1817] aspect-[4/3] flex items-center justify-center overflow-hidden">

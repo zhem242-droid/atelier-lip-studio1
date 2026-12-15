@@ -512,10 +512,16 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
 
             <div
               data-testid="photo-lighting-tip"
-              className="mt-2.5 sm:mt-3.5 inline-flex items-start gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/90 px-3 py-1.5 text-left text-[10.5px] leading-snug text-amber-900 max-w-xs"
+              className="mt-2.5 sm:mt-3.5 flex flex-col gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-left text-[10.5px] leading-snug text-amber-900 max-w-xs"
             >
-              <Sun className="h-3.5 w-3.5 shrink-0 text-amber-600 mt-0.5" />
-              <span>拍照试色提醒：请尽量正面打光或在自然光下拍摄，避免嘴唇阴影影响试色效果</span>
+              <div className="flex items-start gap-1.5">
+                <Sun className="h-3.5 w-3.5 shrink-0 text-amber-600 mt-0.5" />
+                <span>拍照试色提醒：请尽量正面打光或在自然光下拍摄，避免嘴唇阴影影响试色效果</span>
+              </div>
+              <div data-testid="photo-makeup-tip" className="flex items-start gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#9E2A3B] mt-0.5" />
+                <span>可以化妆拍摄，以选择适合自己妆造的口红</span>
+              </div>
             </div>
           </div>
         ) : (
