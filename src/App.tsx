@@ -407,6 +407,7 @@ export function App() {
             shadeId: shade.id,
             hex: shade.hex,
             finish: shade.finish,
+            lipType,
             applicationStyle: opt.applicationStyle,
             intensity: opt.intensity,
             glossOverride: opt.glossOverride,
@@ -463,6 +464,7 @@ export function App() {
           shadeId: resolved.id,
           hex: resolved.hex,
           finish: resolved.finish,
+          lipType,
           applicationStyle: opt.applicationStyle,
           intensity: edition?.intensityOverride ?? opt.intensity,
           glossOverride:
@@ -505,6 +507,7 @@ export function App() {
             shadeId: customShade.id,
             hex,
             finish,
+            lipType: 'lipstick',
             glossOverride: -1,
             creaseRetention: IS_LIP_ONLY_EDITION ? 0 : preset.creaseRetention
           }
@@ -546,6 +549,7 @@ export function App() {
         ...prev.lipstick,
         hex: lip.hex,
         finish: lip.finish,
+        lipType,
         applicationStyle: opt.applicationStyle,
         intensity: opt.intensity,
         glossOverride: opt.glossOverride,

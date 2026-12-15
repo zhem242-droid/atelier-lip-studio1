@@ -232,6 +232,7 @@ export interface LipstickConfig {
   shadeId: string | null;
   hex: string;
   finish: FinishType;
+  lipType?: LipProductType;
   applicationStyle: LipApplicationStyle;
   /** 0.0 (sheer wash) to 1.0 (full pigment) */
   intensity: number;
@@ -415,6 +416,7 @@ export const DEFAULT_LIPSTICK_CONFIG: LipstickConfig = {
   shadeId: null,
   hex: '#BA1B24',
   finish: 'velvet',
+  lipType: 'lipstick',
   applicationStyle: 'full',
   intensity: 0.78,
   glossOverride: -1,

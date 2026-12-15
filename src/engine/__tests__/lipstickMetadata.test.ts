@@ -20,6 +20,7 @@ import {
   hasRealLipstickPhoto
 } from '../../data/lipstickPhotoResolver';
 import { FINISH_PRESETS } from '../colorScience';
+import { resolveLipOpticalProfile } from '../lipOpticalProfile';
 import {
   getLipTypeOpticalDefaults,
   inferLipProductType,
@@ -258,5 +259,39 @@ describe('lipstickMetadata & reformulation database', () => {
     expect(mudOpt.applicationStyle).toBe('blurred');
     expect(mudOpt.glossOverride).toBeLessThan(0.1);
     expect(balmOpt.intensity).toBeLessThan(0.5);
+  });
+
+  it('resolves physical Optical Lip v5 profiles (dark-lip boost, GGX roughness, stain layer, shimmer interference)', () => {
+    const matteMud = resolveLipOpticalProfile({ hex: '#A84A52', finish: 'velvet', lipType: 'mud' });
+    const waterTint = resolveLipOpticalProfile({ hex: '#C63D55', finish: 'sheer', lipType: 'tint' });
+    const mirrorOil = resolveLipOpticalProfile({ hex: '#C43242', finish: 'gloss', lipType: 'oil' });
+    const dareYou = resolveLipOpticalProfile({ hex: '#A6223F', finish: 'shimmer', lipType: 'lipstick' });
+    const nudeMatte = resolveLipOpticalProfile({ hex: '#D8A296', finish: 'matte', lipType: 'lipstick' });
+
+    // GGX roughness: mirror oil razor-sharp (<0.15), matte mud rough (>0.80)
+    expect(mirrorOil.specularRoughness).toBeLessThan(0.15);
+    expect(matteMud.specularRoughness).toBeGreaterThan(0.8);
+    expect(mirrorOil.specularIntensity).toBeGreaterThan(0.9);
+    expect(matteMud.specularIntensity).toBeLessThan(0.1);
+
+    // Water lip stain has strongest inner-lip stain pooling weight
+    expect(waterTint.stainWeight).toBeGreaterThan(0.3);
+    expect(waterTint.stainWeight).toBeGreaterThan(matteMud.stainWeight);
+    expect(waterTint.stainTintLab[0]).toBeLessThan(70);
+
+    // Deep-lip boost stays within [0, 0.25] and boosts light/nude matte shades cleanly
+    expect(nudeMatte.darkLipBoost).toBeGreaterThanOrEqual(0.2);
+    expect(nudeMatte.darkLipBoost).toBeLessThanOrEqual(0.25);
+
+    // MAC Dare You shimmer binds ANC-01 pearl interference
+    expect(dareYou.anchorRefId).toBe('ANC-01');
+    expect(dareYou.shimmerEnabled).toBe(true);
+    expect(dareYou.particleDensity).toBeGreaterThan(0.3);
+
+    // Manual gloss slider dynamically tightens GGX roughness from matte to mirror glass
+    const sliderDry = resolveLipOpticalProfile({ hex: '#A84A52', finish: 'matte', glossOverride: 0.0 });
+    const sliderGlass = resolveLipOpticalProfile({ hex: '#A84A52', finish: 'matte', glossOverride: 1.0 });
+    expect(sliderDry.specularRoughness).toBeGreaterThan(0.8);
+    expect(sliderGlass.specularRoughness).toBeLessThan(0.15);
   });
 });
