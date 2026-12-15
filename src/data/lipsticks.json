@@ -21,6 +21,28 @@
     "source": "curated"
   },
   {
+    "id": "lipstick-mac-207-dare-you-宝石红细闪-cremesheen-子弹头润泽细闪",
+    "category": "lipstick",
+    "brandId": "mac",
+    "brandName": "魅可 MAC",
+    "brandEn": "MAC",
+    "series": "Cremesheen 子弹头润泽细闪（经典停产收藏）",
+    "code": "207",
+    "name": "Dare You 宝石红细闪",
+    "hex": "#8C1F2B",
+    "finish": "shimmer",
+    "colorFamily": "classic-red",
+    "recommendedUndertones": [
+      "cool",
+      "neutral",
+      "olive",
+      "warm"
+    ],
+    "isIconic": true,
+    "source": "curated",
+    "lipType": "lipstick"
+  },
+  {
     "id": "lipstick-mac-706-relentlessly-red-珊瑚玫红-retro-matte-子弹头复古哑光",
     "category": "lipstick",
     "brandId": "mac",
