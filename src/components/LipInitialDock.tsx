@@ -1793,7 +1793,11 @@ export const LipInitialDock: React.FC<LipInitialDockProps> = ({
                           onClick={() =>
                             onChangeLipstick({
                               finish: f,
-                              glossOverride: -1
+                              intensity: p.defaultIntensity,
+                              glossOverride: p.glossStrength,
+                              creaseRetention: p.creaseRetention,
+                              feathering: p.defaultFeathering,
+                              ambientMatch: p.defaultAmbientMatch
                             })
                           }
                           className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] cursor-pointer ${
@@ -1818,9 +1822,9 @@ export const LipInitialDock: React.FC<LipInitialDockProps> = ({
                       </div>
                       <input
                         type="range"
-                        min={0.1}
+                        min={0}
                         max={1}
-                        step={0.05}
+                        step={0.01}
                         value={lipstickConfig.feathering}
                         onChange={(e) =>
                           onChangeLipstick({ feathering: parseFloat(e.target.value) })
@@ -1839,7 +1843,7 @@ export const LipInitialDock: React.FC<LipInitialDockProps> = ({
                         type="range"
                         min={0}
                         max={1}
-                        step={0.05}
+                        step={0.01}
                         value={lipstickConfig.ambientMatch}
                         onChange={(e) =>
                           onChangeLipstick({ ambientMatch: parseFloat(e.target.value) })

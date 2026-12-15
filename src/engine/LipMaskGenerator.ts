@@ -198,8 +198,13 @@ export function generateLipMaskCanvas(params: {
   const maskImg = maskRoiCtx.createImageData(roiW, roiH);
   const out = maskImg.data;
 
-  // Separate alpha buffer for feathering R channel without blurring G/B/A geometry
-  const rawAlpha = new Float32Array(roiW * roiH);
+  // Separate buffers:
+  // 1) rawOuterAlpha: outer lip mask (feathered differently for upper Cupid's bow vs crisp lower rim)
+  // 2) rawInnerKeep:  strict teeth/oral-cavity cutout mask (always blurred at tight 1.2px AA AFTER outer feathering so teeth NEVER get tinted!)
+  const rawOuterAlpha = new Float32Array(roiW * roiH);
+  const rawInnerKeep = new Float32Array(roiW * roiH);
+  const regionWeights = new Float32Array(roiW * roiH);
+  let hasInnerCutout = false;
 
   for (let y = 0; y < roiH; y++) {
     const absY = roiY + y;
@@ -217,13 +222,15 @@ export function generateLipMaskCanvas(params: {
       const pxLab = rgbToLab(r, g, b);
 
       let alpha = inOuter ? 1.0 : 0.0;
+      let innerKeep = 1.0;
 
-      // Subtract open mouth / teeth / dark cavity
+      // Strict inner-lip hole punch for open mouth / teeth / dark oral cavity (zero red bleed onto teeth!)
       if (inInner) {
-        const isBrightTeeth = pxLab.L > 58 && pxLab.a < 15;
-        const isDarkCavity = pxLab.L < 19;
-        if (mouthOpenRatio > 0.042 || isBrightTeeth || isDarkCavity) {
-          alpha = 0.0;
+        const isBrightTeeth = pxLab.L > 54 && pxLab.a < 16;
+        const isDarkCavity = pxLab.L < 22;
+        if (mouthOpenRatio > 0.032 || isBrightTeeth || isDarkCavity) {
+          innerKeep = 0.0;
+          hasInnerCutout = true;
         }
       }
 
@@ -234,7 +241,7 @@ export function generateLipMaskCanvas(params: {
           0,
           Math.min(1.2, (pxLab.a - skinLab.a + lipSkinRedDelta * 0.35) / lipSkinRedDelta)
         );
-        const edgeWeight = Math.max(0.35, Math.min(1.0, 0.55 + 0.45 * rednessRatio));
+        const edgeWeight = Math.max(0.38, Math.min(1.0, 0.58 + 0.42 * rednessRatio));
         const bandT = distOuter / borderBandPx;
         alpha *= bandT + (1 - bandT) * edgeWeight;
       }
@@ -243,18 +250,20 @@ export function generateLipMaskCanvas(params: {
       if (alpha > 0) {
         const uX = Math.max(0, Math.min(1, (absX - leftCornerX) / lipWidthSpan));
         const cornerProx = Math.min(uX, 1 - uX);
-        if (cornerProx < 0.14) {
-          const tCorner = cornerProx / 0.14;
+        if (cornerProx < 0.12) {
+          const tCorner = cornerProx / 0.12;
           const smoothCorner = tCorner * tCorner * (3 - 2 * tCorner);
-          alpha *= 0.34 + 0.66 * smoothCorner;
+          alpha *= 0.38 + 0.62 * smoothCorner;
         }
       }
 
-      rawAlpha[pIdx] = alpha;
+      rawOuterAlpha[pIdx] = alpha;
+      rawInnerKeep[pIdx] = innerKeep;
 
       // G channel: upper lip = 1, lower lip = 0 with smooth 4px midline transition
       const midY = midlineLookup(absX);
       const regionNorm = Math.max(0, Math.min(1, 0.5 + (midY - absY) / 6.0));
+      regionWeights[pIdx] = regionNorm;
       out[rgbaIdx + 1] = Math.round(regionNorm * 255);
 
       // B channel: innerDepth (1 at lip parting, 0 at outer border)
@@ -279,35 +288,50 @@ export function generateLipMaskCanvas(params: {
     }
   }
 
-  // Blur/feather R channel cleanly via offscreen canvas filter
-  const alphaCanvas = document.createElement('canvas');
-  alphaCanvas.width = roiW;
-  alphaCanvas.height = roiH;
-  const alphaCtx = alphaCanvas.getContext('2d', { willReadFrequently: true })!;
-  const alphaImg = alphaCtx.createImageData(roiW, roiH);
-  for (let i = 0; i < rawAlpha.length; i++) {
-    const v = Math.round(rawAlpha[i] * 255);
-    alphaImg.data[i * 4] = v;
-    alphaImg.data[i * 4 + 1] = v;
-    alphaImg.data[i * 4 + 2] = v;
-    alphaImg.data[i * 4 + 3] = 255;
-  }
-  alphaCtx.putImageData(alphaImg, 0, 0);
+  // Helper to blur a Float32Array [0..1] buffer cleanly inside the lip ROI
+  const blurChannel = (buf: Float32Array, radiusPx: number): Uint8ClampedArray => {
+    const srcC = document.createElement('canvas');
+    srcC.width = roiW;
+    srcC.height = roiH;
+    const sCtx = srcC.getContext('2d', { willReadFrequently: true })!;
+    const img = sCtx.createImageData(roiW, roiH);
+    for (let i = 0; i < buf.length; i++) {
+      const v = Math.round(buf[i] * 255);
+      img.data[i * 4] = v;
+      img.data[i * 4 + 1] = v;
+      img.data[i * 4 + 2] = v;
+      img.data[i * 4 + 3] = 255;
+    }
+    sCtx.putImageData(img, 0, 0);
 
-  const blurPx = Math.max(
-    1.4,
-    lipBounds.height * (0.024 + feathering * 0.048 + (blurredHalo ? 0.030 : 0))
+    const dstC = document.createElement('canvas');
+    dstC.width = roiW;
+    dstC.height = roiH;
+    const dCtx = dstC.getContext('2d', { willReadFrequently: true })!;
+    dCtx.filter = `blur(${radiusPx.toFixed(2)}px)`;
+    dCtx.drawImage(srcC, 0, 0);
+    return dCtx.getImageData(0, 0, roiW, roiH).data;
+  };
+
+  // Tightened realistic vermilion border feathering:
+  // - Full mode at default 15-25% feathering stays razor-clean (~1.0-1.6px) with zero blurry red halo
+  // - Upper Cupid's bow is ~1.3x softer than crisp lower lip rim
+  // - Blurred (晕染) mode adds controlled soft outer halo while keeping lip center saturated
+  const baseBlurPx = Math.max(
+    0.75,
+    lipBounds.height * (0.0045 + feathering * 0.022 + (blurredHalo ? 0.024 : 0))
   );
-  const blurredAlphaCanvas = document.createElement('canvas');
-  blurredAlphaCanvas.width = roiW;
-  blurredAlphaCanvas.height = roiH;
-  const bCtx = blurredAlphaCanvas.getContext('2d', { willReadFrequently: true })!;
-  bCtx.filter = `blur(${blurPx.toFixed(1)}px)`;
-  bCtx.drawImage(alphaCanvas, 0, 0);
-  const blurredData = bCtx.getImageData(0, 0, roiW, roiH).data;
+  const lowerBlurred = blurChannel(rawOuterAlpha, baseBlurPx * 0.86);
+  const upperBlurred = blurChannel(rawOuterAlpha, baseBlurPx * 1.28);
 
-  for (let i = 0; i < rawAlpha.length; i++) {
-    out[i * 4] = blurredData[i * 4];
+  // Tight 1.2px AA inner cutout applied AFTER outer feathering so teeth/cavity NEVER get tinted red
+  const innerKeepBlurred = hasInnerCutout ? blurChannel(rawInnerKeep, 1.2) : null;
+
+  for (let i = 0; i < rawOuterAlpha.length; i++) {
+    const uWeight = regionWeights[i];
+    const outerVal = lowerBlurred[i * 4] * (1 - uWeight) + upperBlurred[i * 4] * uWeight;
+    const innerFactor = innerKeepBlurred ? innerKeepBlurred[i * 4] / 255 : 1.0;
+    out[i * 4] = Math.round(outerVal * innerFactor);
   }
   maskRoiCtx.putImageData(maskImg, 0, 0);
 
@@ -324,13 +348,13 @@ export function generateLipMaskCanvas(params: {
 
 /**
  * Generates frequency-separated low-pass photo canvas so the WebGL fragment shader
- * can compute Y_high = Y_orig - Y_low to preserve authentic vertical lip creases.
+ * can compute deltaL = origLab.L - blurLab.L to separate macro shading from high-frequency lip creases & highlights.
  */
 export function createBlurredPhotoCanvas(
   sourceCanvas: HTMLCanvasElement,
   lipHeight: number
 ): HTMLCanvasElement {
-  const blurRadius = Math.max(3, Math.min(18, Math.round(lipHeight * 0.085)));
+  const blurRadius = Math.max(4, Math.min(20, Math.round(lipHeight * 0.095)));
   const out = document.createElement('canvas');
   out.width = sourceCanvas.width;
   out.height = sourceCanvas.height;

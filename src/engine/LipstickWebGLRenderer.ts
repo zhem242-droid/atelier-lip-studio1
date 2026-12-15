@@ -32,8 +32,10 @@ uniform sampler2D uFaceMask;  // R=foundation, G=blush, B=eyeshadow, A=brow
 uniform vec2 uTexelSize;
 uniform vec4 uLipBounds;  // normalized (minX, minY, width, height) of lip ROI
 uniform vec3 uAmbientTint;
+uniform vec3 uEnvShiftLab; // estimated ambient [dL, da, db] from perioral/cheek skin
 uniform vec2 uLightDir;
 uniform float uBareLipMeanY;
+uniform float uBareLipMeanL; // mean CIELAB L* across bare lip mask (for lightRatio = blurL / meanLipL)
 uniform float uSceneExposure;
 uniform float uSplitX;
 
@@ -62,9 +64,10 @@ uniform float uBrowEnabled;
 uniform vec3 uBrowRgb;
 uniform float uBrowCov;
 
-// Lipstick uniforms (Optical Lip Shader v5 — SKU Optical Schema + GGX Clearcoat + Stain + Dark-Lip Boost)
+// Lipstick uniforms (Optical Lip Shader v6 — CIELAB D65 lightRatio + Lip Seam Protection + 3D Focused Gloss)
 uniform float uEnabled;
 uniform vec3 uTargetRgb;
+uniform vec3 uTargetLab;        // D65 CIELAB target [L*, a*, b*] (from SKU lab_d65 or Hex -> Linear -> Lab)
 uniform float uCoverage;
 uniform float uDarkLipBoost;
 uniform float uCreaseRetain;
@@ -251,7 +254,7 @@ void main() {
   }
 
   // =========================================================================
-  // LAYER 5: LIPSTICK (Optical Lip Shader v5 — CIELAB + Dark-Lip Boost + Stain + GGX Clearcoat)
+  // LAYER 5: LIPSTICK (Optical Lip Shader v6 — CIELAB D65 lightRatio + Seam Protection + 3D Focused Gloss)
   // =========================================================================
   if (uEnabled < 0.5) {
     fragColor = vec4(clamp(workingRgb, 0.0, 1.0), 1.0);
@@ -270,14 +273,16 @@ void main() {
   float edgeDist = mask.a;    // 0.0 = outer border -> 1.0 = plump ridge center
   vec2 lipUv = clamp((vUv - uLipBounds.xy) / max(uLipBounds.zw, vec2(0.001)), 0.0, 1.0);
 
+  // Differentiated application styles:
+  // 0 = 全涂 (crisp vermilion border, full uniform coverage)
+  // 1 = 咬唇 (smooth inner-to-outer ombré gradient from innerDepth distance field)
+  // 2 = 晕染 (soft outer halo handled by LipMaskGenerator, full rich center & sharp parting seam)
   float styleWeight = 1.0;
   if (uStyleMode == 1) {
-    styleWeight = smoothstep(0.06, 0.86, innerDepth);
-  } else if (uStyleMode == 2) {
-    styleWeight = smoothstep(0.0, 0.45, lipAlpha) * 0.92;
+    styleWeight = smoothstep(0.08, 0.84, innerDepth);
   }
 
-  // Step 1: CIELAB High/Low Frequency Separation + Chroma-Gated Real Specular Extraction
+  // Step 1: Linear RGB -> CIELAB (D65) High/Low Frequency Separation + Chroma-Gated Native Specular Extraction
   vec3 origLab = rgbToLab(workingRgb);
   vec3 blurLab = rgbToLab(photoBlur);
   vec3 skinLab = rgbToLab(uSkinMeanRgb);
@@ -286,72 +291,71 @@ void main() {
   float wrinkleShadow = min(deltaL, 0.0);
   float rawHighlight  = max(deltaL, 0.0);
   float origChroma = length(origLab.yz);
-  // Real camera specular spots have both positive deltaL and reduced chroma saturation
+  // Real camera specular spots have positive deltaL and reduced chroma saturation
   float highlightMask = smoothstep(1.5, 10.0, rawHighlight) * (1.0 - smoothstep(15.0, 42.0, origChroma));
 
-  // Step 2: Dark-Lip Adaptive Compensation (L* < 45 prevents light/nude shades turning grey/purple)
-  // combined with natural outer-rim translucency & mouth-corner tapering
-  float rimSoft = mix(0.68, 1.0, smoothstep(0.0, 0.42, edgeDist));
-  float cornerTaper = mix(0.58, 1.0, smoothstep(0.0, 0.36, edgeDist));
-  float effMask = clamp(lipAlpha * styleWeight, 0.0, 1.0);
-  float darkLipFactor = clamp((45.0 - blurLab.x) / 20.0, 0.0, 1.0);
-  float boostScale = smoothstep(0.12, 0.55, uCoverage);
-  float effCov = clamp((uCoverage + darkLipFactor * uDarkLipBoost * boostScale) * cornerTaper * rimSoft, 0.0, 0.98);
+  // Step 2: Ambient Exposure Attenuation & Color-Temperature Shift (eliminates "glowing lips" in dim photos)
+  float envExposureScale = clamp(mix(1.0, uSceneExposure, uAmbientMatch * 0.90), 0.44, 1.12);
+  vec2 envColorShift = uEnvShiftLab.yz * (uAmbientMatch * 0.65);
 
-  // Subtle ambient white-balance adaptation
-  vec3 adaptedTarget = mix(uTargetRgb, clamp(uTargetRgb * uAmbientTint, 0.0, 1.0), uAmbientMatch * 0.18);
-  vec3 targetLab = rgbToLab(adaptedTarget);
+  // Relative illumination ratio preserves side-lit 3D shading and prevents dark berry/red shades turning bright pink
+  float lightRatio = clamp(blurLab.x / max(uBareLipMeanL, 15.0), 0.55, 1.45);
+  float modulatedTargetL = clamp(uTargetLab.x * envExposureScale * lightRatio, 2.0, 96.0);
 
-  // Step 3: Skin-Coupled Camera Gamut + White-Balance + Epidermal Subsurface Lift
-  // (calibrated directly from natural-daylight real skin vs swatch ΔL/ΔC/Δh)
+  // Subtle camera gamut harmonization for extreme high-chroma digital swatches without washing out deep reds
   float skinC = length(skinLab.yz);
-  float cameraGamutScale = clamp(0.70 + (skinC - 6.0) * 0.012, 0.68, 0.90);
-  float rawTargetC = length(targetLab.yz);
-  float gamutRatio = mix(0.88, cameraGamutScale, smoothstep(18.0, 58.0, rawTargetC));
-  vec2 calibratedTargetAB = targetLab.yz * gamutRatio;
+  float gamutCap = clamp(0.84 + (skinC - 8.0) * 0.008, 0.80, 0.96);
+  float rawTargetC = length(uTargetLab.yz);
+  float gamutRatio = mix(0.95, gamutCap, smoothstep(32.0, 72.0, rawTargetC));
+  vec2 targetAB = uTargetLab.yz * gamutRatio + envColorShift;
 
-  vec2 skinWbOffset = clamp((skinLab.yz - vec2(8.0, 14.0)) * 0.22, vec2(-5.0, -7.0), vec2(4.0, 5.0));
-  calibratedTargetAB += skinWbOffset * (1.0 - effCov * 0.25);
+  // Step 3: Dark-Lip Adaptive Compensation (when blurLab.x < 45, boost opacity by 0.05..0.15)
+  float darkLipFactor = clamp((45.0 - blurLab.x) / 20.0, 0.0, 1.0);
+  float cornerTaper = mix(0.68, 1.0, smoothstep(0.0, 0.24, edgeDist));
+  float effMask = clamp(lipAlpha * styleWeight, 0.0, 1.0);
+  float boostedCov = clamp(uCoverage + darkLipFactor * uDarkLipBoost * smoothstep(0.10, 0.45, uCoverage), 0.0, 0.96);
+  float cov = clamp(boostedCov * cornerTaper, 0.0, 0.96);
 
-  // Non-linear perceptual buildup calibrated to 15% / 40% / 75% / 95% real layering
-  float chromaMix = pow(effCov, 0.78);
-  float lumaMix = pow(effCov, 1.18);
+  // CIELAB base lightness & chroma merge (strictly D65 perceptual blend, zero sRGB Alpha/Screen washout)
+  float mergedL = mix(blurLab.x, modulatedTargetL, cov);
+  float shadeChromaMod = clamp(mix(0.86, 1.04, (lightRatio - 0.55) / 0.90), 0.80, 1.06);
+  vec2 mergedAB = mix(origLab.yz, targetAB * shadeChromaMod, cov);
 
-  float sceneExp = clamp(mix(1.0, uSceneExposure, 0.36), 0.82, 1.08);
-  float subsurfaceLift = max(0.0, skinLab.x - targetLab.x) * mix(0.24, 0.14, effCov);
-  float calibratedTargetL = clamp(targetLab.x * sceneExp + subsurfaceLift, 14.0, 92.0);
-
-  float nativeHotspot = max(0.0, yHigh - 0.015);
-  float suppressedYLow = yLow - nativeHotspot * uNativeSuppress * 0.42;
-  float relShade = (suppressedYLow - uBareLipMeanY) / max(uBareLipMeanY, 0.16);
-  float contourGain = clamp(1.0 + relShade * mix(0.72, 0.50, lumaMix), 0.48, 1.36);
-  float litTargetL = clamp(calibratedTargetL * contourGain, 10.0, 94.0);
-
-  // Macro CIELAB base merge
-  float mergedL = mix(blurLab.x, litTargetL, lumaMix);
-  float shadowRatio = clamp(yOrig / max(uBareLipMeanY, 0.12), 0.18, 1.32);
-  float deepSeamAO = smoothstep(0.24, 0.88, shadowRatio);
-  float aoFactor = mix(pow(shadowRatio, 1.10), 1.0, deepSeamAO);
-  mergedL = clamp(mergedL * mix(1.0, aoFactor, 0.34), 4.0, 96.0);
-
-  float glossChromaBoost = 1.0 + clamp(uGlossStrength, 0.0, 1.0) * 0.10 * effCov;
-  vec2 targetAB = calibratedTargetAB * mix(0.80, 1.03, deepSeamAO) * glossChromaBoost;
-  vec2 mergedAB = mix(origLab.yz, targetAB, chromaMix);
-
-  // Step 4: Inner-Lip Stain Layer (authentic stain/gloss inner-lip depth pooling)
+  // Step 4: Inner-Lip Stain Layer (stain/gloss inner-lip depth pooling)
   if (uStainWeight > 0.001) {
-    float stainAlpha = uStainWeight * smoothstep(0.20, 0.90, innerDepth) * smoothstep(0.05, 0.65, effCov);
-    vec2 calStainAB = uStainTintLab.yz * gamutRatio + skinWbOffset * 0.75;
-    float calStainL = clamp(uStainTintLab.x * sceneExp + subsurfaceLift * 0.65, 10.0, 88.0);
-    mergedL  = mix(mergedL,  calStainL,  stainAlpha * 0.52);
-    mergedAB = mix(mergedAB, calStainAB, stainAlpha * 0.85);
+    float stainAlpha = uStainWeight * smoothstep(0.22, 0.90, innerDepth) * smoothstep(0.08, 0.55, cov);
+    float stainModL = clamp(uStainTintLab.x * envExposureScale * lightRatio, 2.0, 92.0);
+    vec2 stainModAB = uStainTintLab.yz * gamutRatio + envColorShift * 0.75;
+    mergedL  = mix(mergedL,  stainModL,  stainAlpha * 0.55);
+    mergedAB = mix(mergedAB, stainModAB, stainAlpha * 0.85);
   }
 
-  // Step 5: Lip-Crease Shadow Re-injection (controlled by uCreaseRetain; defaults to 0 in initial edition)
-  float shadowKeep = mix(uCreaseRetain, uCreaseRetain * 0.65, effCov);
+  // Step 5: High-Frequency Lip Crease Re-injection + Independent Lip Parting Seam & Corner Shadow Protection
+  float shadowKeep = mix(uCreaseRetain, uCreaseRetain * 0.72, cov);
   mergedL += wrinkleShadow * shadowKeep;
 
-  // Step 6: Hybrid Real-Photo Specular + Physically-Based GGX Vertical-Broken Wet Clearcoat
+  // Matte finishes suppress native bare-lip oil shine cleanly
+  if (uNativeSuppress > 0.05) {
+    mergedL -= rawHighlight * uNativeSuppress * 0.62;
+  }
+
+  // Independent protection of upper/lower lip parting crevice & mouth-corner deep shadows:
+  // strictly prevents upper and lower lips from merging into a flat red sticker!
+  float seamZone = smoothstep(0.64, 0.96, innerDepth);
+  float cornerZone = 1.0 - smoothstep(0.02, 0.16, min(lipUv.x, 1.0 - lipUv.x));
+  float origDarkRatio = origLab.x / max(uBareLipMeanL, 15.0);
+  float darkBand = smoothstep(0.86, 0.34, origDarkRatio);
+  float creviceDip = smoothstep(-2.0, -12.0, deltaL);
+  float seamProtect = clamp(
+    max(seamZone * max(darkBand, creviceDip), cornerZone * darkBand * 0.90),
+    0.0,
+    1.0
+  );
+  float protectedL = min(mergedL, origLab.x * 1.04);
+  mergedL = mix(mergedL, protectedL, seamProtect * 0.94);
+  mergedAB *= (1.0 - seamProtect * 0.52);
+
+  // Step 6: Focused 3D Wet Gloss / Mirror Specular Reconstruction (NO global full-lip brightening!)
   float yL = luma(texture(uPhotoBlur, vUv - vec2(uTexelSize.x * 2.0, 0.0)).rgb);
   float yR = luma(texture(uPhotoBlur, vUv + vec2(uTexelSize.x * 2.0, 0.0)).rgb);
   float yU = luma(texture(uPhotoBlur, vUv - vec2(0.0, uTexelSize.y * 2.0)).rgb);
@@ -359,93 +363,101 @@ void main() {
   float hL = luma(texture(uPhoto, vUv - vec2(uTexelSize.x, 0.0)).rgb) - yL;
   float hR = luma(texture(uPhoto, vUv + vec2(uTexelSize.x, 0.0)).rgb) - yR;
 
-  float lowerCurveY = mix(0.52, -0.44, innerDepth);
-  float upperCurveY = mix(-0.46, 0.36, innerDepth);
+  // Distance-field 3D convex lip pillow normals (lower lip mid-lower fullness + upper Cupid's bow ridge)
+  float lowerCurveY = mix(0.56, -0.46, innerDepth);
+  float upperCurveY = mix(-0.48, 0.38, innerDepth);
   float curveY = mix(lowerCurveY, upperCurveY, lipRegion);
-  float curveX = (lipUv.x - 0.5) * 0.55;
+  float curveX = (lipUv.x - 0.5) * 0.62;
 
-  // Multi-frequency organic vertical lip micro-pleats break glossy light into real vertical wet slivers
-  float grooveWave1 = sin(lipUv.x * 62.0 + sin(lipUv.x * 11.0 + lipUv.y * 4.5) * 1.6);
-  float grooveWave2 = sin(lipUv.x * 118.0 + sin(lipUv.x * 19.0 - lipUv.y * 6.0) * 1.2 + 1.4);
+  // Organic multi-frequency vertical lip grooves break specular spot into realistic wet slivers
+  float grooveWave1 = sin(lipUv.x * 58.0 + sin(lipUv.x * 11.0 + lipUv.y * 4.5) * 1.55);
+  float grooveWave2 = sin(lipUv.x * 114.0 + sin(lipUv.x * 19.0 - lipUv.y * 6.0) * 1.15 + 1.3);
   float microGroove = grooveWave1 * 0.62 + grooveWave2 * 0.38;
-  float grooveAmp = mix(0.26, 0.13, lipRegion) * smoothstep(0.10, 0.55, edgeDist);
+  float grooveAmp = mix(0.25, 0.12, lipRegion) * smoothstep(0.12, 0.55, edgeDist);
 
   vec3 N_broad = normalize(vec3(
-    (yR - yL) * 3.8 + curveX,
-    (yD - yU) * 3.8 + curveY,
+    (yR - yL) * 3.6 + curveX,
+    (yD - yU) * 3.6 + curveY,
     0.92
   ));
   vec3 N_sharp = normalize(vec3(
-    (yR - yL) * 4.2 + (hR - hL) * 4.6 + curveX + microGroove * grooveAmp,
-    (yD - yU) * 4.2 + curveY,
+    (yR - yL) * 4.0 + (hR - hL) * 4.8 + curveX + microGroove * grooveAmp,
+    (yD - yU) * 4.0 + curveY,
     0.90
   ));
 
-  vec3 L = normalize(vec3(uLightDir.x * 0.36, min(-0.22, uLightDir.y * 0.42 - 0.24), 0.90));
+  // Light direction driven by left/right cheek brightness difference (uLightDir.x) & overhead tilt
+  vec3 L = normalize(vec3(uLightDir.x * 0.48, min(-0.24, uLightDir.y * 0.42 - 0.24), 0.88));
   vec3 V = vec3(0.0, 0.0, 1.0);
   vec3 H = normalize(L + V);
 
-  // 6A. Chroma-gated real-photo specular reconstruction (matte roughness suppresses native shine)
-  float shininessExp = mix(3.2, 1.0, uSpecularRoughness);
+  // 6A. Native photo specular highlight reinforcement
+  float shininessExp = mix(3.4, 1.1, uSpecularRoughness);
   float realShapedSpec = pow(clamp(highlightMask, 0.0, 1.0), shininessExp) * uGlossStrength;
-  float baseHighlightKeep = rawHighlight * (1.0 - uSpecularRoughness) * uGlossStrength * 0.72;
+  float baseHighlightKeep = rawHighlight * (1.0 - uSpecularRoughness) * uGlossStrength * 0.65;
 
-  // 6B. Physically-based Trowbridge-Reitz GGX microfacet clearcoat + Schlick Fresnel
+  // 6B. Distance-field 3D focused white mirror spots on lower lip plump belly & upper Cupid's bow peaks
   float synthSpec = 0.0;
-  float wetFilmL = 0.0;
   if (uGlossStrength > 0.01) {
-    float centerFocus = smoothstep(0.04, 0.34, lipUv.x) * smoothstep(0.96, 0.66, lipUv.x);
-    float lowerCrest = (1.0 - lipRegion)
-      * smoothstep(0.16, 0.50, innerDepth)
-      * smoothstep(0.96, 0.58, innerDepth)
-      * smoothstep(0.16, 0.62, edgeDist)
-      * (0.35 + 0.65 * centerFocus);
-    float upperCrest = lipRegion
-      * smoothstep(0.14, 0.45, innerDepth)
-      * smoothstep(0.86, 0.46, innerDepth)
-      * smoothstep(0.14, 0.55, edgeDist)
-      * (0.25 + 0.75 * centerFocus)
-      * 0.42;
-    float glossZone = lowerCrest + upperCrest;
+    // Shift specular focus subtly toward the brighter lit cheek side (uLightDir.x)
+    float litCenterX = clamp(0.5 + uLightDir.x * 0.16, 0.32, 0.68);
+    float lowerHorizFocus = exp(-pow((lipUv.x - litCenterX) / 0.26, 2.0));
+    // Concentrated on lower lip mid-lower plump crest (innerDepth 0.26..0.72), zero bleed into parting seam
+    float lowerSpotZone = (1.0 - lipRegion)
+      * smoothstep(0.18, 0.44, innerDepth)
+      * smoothstep(0.84, 0.50, innerDepth)
+      * smoothstep(0.22, 0.66, edgeDist)
+      * lowerHorizFocus;
 
-    float ggxAlpha = clamp(uSpecularRoughness * uSpecularRoughness * 1.45, 0.032, 0.85);
+    // Upper lip Cupid's bow dual-peak highlights (around x ≈ 0.38 and 0.62, biased by light direction)
+    float bowLeft  = exp(-pow((lipUv.x - 0.40) / 0.11, 2.0)) * (1.0 - clamp(uLightDir.x * 0.35, -0.35, 0.35));
+    float bowRight = exp(-pow((lipUv.x - 0.60) / 0.11, 2.0)) * (1.0 + clamp(uLightDir.x * 0.35, -0.35, 0.35));
+    float upperBowZone = lipRegion
+      * smoothstep(0.10, 0.36, innerDepth)
+      * smoothstep(0.68, 0.34, innerDepth)
+      * smoothstep(0.16, 0.52, edgeDist)
+      * clamp(bowLeft + bowRight, 0.0, 1.0)
+      * 0.58;
+
+    float spotZone = clamp(lowerSpotZone + upperBowZone, 0.0, 1.0) * (1.0 - seamProtect);
+
+    // Trowbridge-Reitz GGX microfacet distribution for razor-sharp glass highlights with smooth liquid rolloff
+    float ggxAlpha = clamp(uSpecularRoughness * uSpecularRoughness * 1.25, 0.024, 0.85);
     float a2 = ggxAlpha * ggxAlpha;
     float ndothSharp = max(dot(N_sharp, H), 0.0);
     float denom = (ndothSharp * ndothSharp) * (a2 - 1.0) + 1.0;
     float ggxD = a2 / max(0.0001, 3.14159265 * denom * denom);
-    float normGgx = clamp(ggxD * a2 * 2.8, 0.0, 1.0);
-    float fresnel = 0.06 + 0.94 * pow(1.0 - max(dot(N_broad, V), 0.0), 4.0);
+    float normGgx = clamp(ggxD * a2 * 3.1, 0.0, 1.0);
 
-    float glossSharpness = smoothstep(0.55, 0.14, uSpecularRoughness);
-    float crispMask = mix(
-      normGgx,
-      smoothstep(0.16, 0.82, normGgx * (0.72 + 0.55 * max(0.0, microGroove))),
+    // Crisp liquid reflection patches broken by organic vertical grooves on glossy/mirror finishes
+    float glossSharpness = smoothstep(0.52, 0.12, uSpecularRoughness);
+    float focusedPeak = mix(
+      pow(normGgx, 1.4),
+      smoothstep(0.24, 0.84, normGgx * (0.76 + 0.56 * max(0.0, microGroove))),
       glossSharpness
     );
-    synthSpec = crispMask * (0.78 + 0.35 * fresnel) * glossZone * pow(uGlossStrength, 1.10);
-
-    float ndothBroad = max(dot(N_broad, H), 0.0);
-    wetFilmL = pow(ndothBroad, 18.0) * glossZone * uGlossStrength * 5.5;
+    synthSpec = focusedPeak * spotZone * pow(uGlossStrength, 1.08);
   }
 
-  // Dielectric reflection in CIELAB: brightens L* while desaturating a*,b* inside bright specular cores
-  float combinedSpec = clamp(realShapedSpec * 0.72 + synthSpec * 0.84, 0.0, 1.0);
-  mergedL += baseHighlightKeep + wetFilmL + combinedSpec * 27.0;
-  mergedAB *= (1.0 - clamp(combinedSpec * 0.56, 0.0, 0.66));
+  // Dielectric glass reflection in CIELAB: crisp white L* lift ONLY on focused highlight peaks,
+  // attenuating underlying lip a*b* chroma to 0.45..0.65 at peak specular intensity
+  float combinedSpec = clamp(realShapedSpec * 0.72 + synthSpec * 0.92, 0.0, 1.0);
+  mergedL += baseHighlightKeep + combinedSpec * 34.0 * clamp(envExposureScale, 0.65, 1.08);
+  mergedAB *= mix(1.0, 0.48, clamp(combinedSpec * 0.95, 0.0, 1.0));
 
-  // Step 7: CIELAB Pearlescent Shimmer Interference Layer
+  // Step 7: High-Frequency Lit-Face Micro-Shimmer Layer (细闪偏光)
   if (uShimmerEnabled > 0.5 && uParticleDensity > 0.001) {
     vec2 cellFine = floor(vUv / (uTexelSize * 1.15));
     float rnd = hash21(cellFine);
-    float threshold = 1.0 - clamp(uParticleDensity * 0.22, 0.0, 0.22);
+    float threshold = 1.0 - clamp(uParticleDensity * 0.24, 0.0, 0.24);
     if (rnd > threshold) {
       float sparkle = (rnd - threshold) / max(0.001, 1.0 - threshold);
       float ndoth = max(dot(N_broad, H), 0.0);
       float lightGate = max(
         clamp(highlightMask * 2.0, 0.0, 1.0),
-        smoothstep(0.45, 0.94, ndoth) * smoothstep(0.14, 0.70, edgeDist)
-      );
-      sparkle *= (0.25 + 0.75 * lightGate);
+        smoothstep(0.48, 0.94, ndoth) * smoothstep(0.16, 0.68, edgeDist)
+      ) * (1.0 - seamProtect);
+      sparkle *= (0.18 + 0.82 * lightGate);
       mergedL  += uInterferenceLab.x * sparkle;
       mergedAB += uInterferenceLab.yz * sparkle;
     }
@@ -453,17 +465,18 @@ void main() {
 
   vec3 tintedRgb = labToRgb(vec3(clamp(mergedL, 0.0, 100.0), mergedAB.x, mergedAB.y));
 
-  // Velvet grazing soft-focus halo + camera micro-grain preservation
+  // Subtle velvet grazing softness on velvet/lip-mud finishes
   if (uVelvetSheen > 0.01) {
-    float grazing = pow(1.0 - max(dot(N_broad, V), 0.0), 2.4);
-    float ridgeBand = smoothstep(0.15, 0.75, edgeDist);
-    vec3 sheenColor = mix(adaptedTarget, vec3(1.0, 0.92, 0.92), 0.42);
-    tintedRgb = clamp(tintedRgb + sheenColor * grazing * ridgeBand * uVelvetSheen * effCov, 0.0, 1.0);
+    float grazing = pow(1.0 - max(dot(N_broad, V), 0.0), 2.6);
+    float ridgeBand = smoothstep(0.18, 0.75, edgeDist) * (1.0 - seamProtect);
+    vec3 sheenColor = mix(uTargetRgb, vec3(0.95, 0.90, 0.90), 0.35) * envExposureScale;
+    tintedRgb = clamp(tintedRgb + sheenColor * grazing * ridgeBand * uVelvetSheen * cov, 0.0, 1.0);
   }
 
-  vec3 lipDetail = sensorGrain * mix(0.22, 0.52, uCreaseRetain);
+  // Re-inject authentic camera sensor micro-grain (suppressed on matte shine peaks)
+  vec3 lipDetail = sensorGrain * mix(0.20, 0.52, uCreaseRetain);
   if (uNativeSuppress > 0.3 && yHigh > 0.022) {
-    lipDetail *= (1.0 - uNativeSuppress * 0.60);
+    lipDetail *= (1.0 - uNativeSuppress * 0.65);
   }
   tintedRgb = clamp(tintedRgb + lipDetail, 0.0, 1.0);
 
@@ -563,8 +576,10 @@ export class LipstickWebGLRenderer {
         'uTexelSize',
         'uLipBounds',
         'uAmbientTint',
+        'uEnvShiftLab',
         'uLightDir',
         'uBareLipMeanY',
+        'uBareLipMeanL',
         'uSceneExposure',
         'uSplitX',
         'uFoundEnabled',
@@ -586,6 +601,7 @@ export class LipstickWebGLRenderer {
         'uBrowCov',
         'uEnabled',
         'uTargetRgb',
+        'uTargetLab',
         'uCoverage',
         'uDarkLipBoost',
         'uCreaseRetain',
@@ -726,8 +742,11 @@ export class LipstickWebGLRenderer {
       analysis.ambientTint[1],
       analysis.ambientTint[2]
     );
+    const envShift = analysis.envShiftLab ?? [0, 0, 0];
+    gl.uniform3f(this.uniforms.uEnvShiftLab, envShift[0], envShift[1], envShift[2]);
     gl.uniform2f(this.uniforms.uLightDir, analysis.lightDir[0], analysis.lightDir[1]);
     gl.uniform1f(this.uniforms.uBareLipMeanY, analysis.bareLipMeanY);
+    gl.uniform1f(this.uniforms.uBareLipMeanL, analysis.bareLipMeanL ?? analysis.bareLipLab.L);
     gl.uniform1f(this.uniforms.uSceneExposure, analysis.sceneExposure ?? 1.0);
     gl.uniform1f(this.uniforms.uSplitX, splitX);
 
@@ -774,18 +793,25 @@ export class LipstickWebGLRenderer {
     gl.uniform3f(this.uniforms.uBrowRgb, brRgb.r / 255, brRgb.g / 255, brRgb.b / 255);
     gl.uniform1f(this.uniforms.uBrowCov, makeup.brow.intensity);
 
-    // Lipstick (Optical Lip Shader v5 — SKU Optical Profile + Dark-Lip Boost + GGX Roughness + Stain Layer)
+    // Lipstick (Optical Lip Shader v6 — CIELAB D65 lightRatio + Lip Seam Protection + 3D Focused Gloss)
     const rgb = hexToRgb(lipConfig.hex);
     const enabled = lipConfig.shadeId ? 1.0 : 0.0;
     const optical = resolveLipOpticalProfile({
       hex: lipConfig.hex,
       finish: lipConfig.finish,
       lipType: lipConfig.lipType,
-      glossOverride: lipConfig.glossOverride
+      glossOverride: lipConfig.glossOverride,
+      skuOverrides: lipConfig.skuOpticalOverrides
     });
 
     gl.uniform1f(this.uniforms.uEnabled, enabled);
     gl.uniform3f(this.uniforms.uTargetRgb, rgb.r / 255, rgb.g / 255, rgb.b / 255);
+    gl.uniform3f(
+      this.uniforms.uTargetLab,
+      optical.targetLabD65[0],
+      optical.targetLabD65[1],
+      optical.targetLabD65[2]
+    );
     gl.uniform1f(this.uniforms.uCoverage, optical.opacityBase * lipConfig.intensity);
     gl.uniform1f(this.uniforms.uDarkLipBoost, optical.darkLipBoost);
     gl.uniform1f(this.uniforms.uCreaseRetain, lipConfig.creaseRetention);

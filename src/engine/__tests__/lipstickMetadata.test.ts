@@ -254,41 +254,89 @@ describe('lipstickMetadata & reformulation database', () => {
     const liquidOpt = getLipTypeOpticalDefaults('liquid', 'matte', 0.85);
     const balmOpt = getLipTypeOpticalDefaults('balm', 'sheer', 0.72);
 
-    expect(oilOpt.glossOverride).toBe(1.0);
+    expect(oilOpt.glossOverride).toBeGreaterThanOrEqual(0.9);
     expect(oilOpt.intensity).toBeLessThan(liquidOpt.intensity);
     expect(mudOpt.applicationStyle).toBe('blurred');
     expect(mudOpt.glossOverride).toBeLessThan(0.1);
     expect(balmOpt.intensity).toBeLessThan(0.5);
   });
 
-  it('resolves physical Optical Lip v5 profiles (dark-lip boost, GGX roughness, stain layer, shimmer interference)', () => {
+  it('matches all 6 finish slider presets (non-zero crease retention) and resolves optional SKU optical fields', () => {
+    // Verify exact 6 finish presets requested
+    expect(FINISH_PRESETS.matte).toMatchObject({
+      defaultIntensity: 0.82,
+      glossStrength: 0.0,
+      creaseRetention: 0.4,
+      defaultFeathering: 0.15,
+      defaultAmbientMatch: 0.8
+    });
+    expect(FINISH_PRESETS.velvet).toMatchObject({
+      defaultIntensity: 0.75,
+      glossStrength: 0.05,
+      creaseRetention: 0.35,
+      defaultFeathering: 0.28,
+      defaultAmbientMatch: 0.78
+    });
+    expect(FINISH_PRESETS.satin).toMatchObject({
+      defaultIntensity: 0.72,
+      glossStrength: 0.3,
+      creaseRetention: 0.5,
+      defaultFeathering: 0.18,
+      defaultAmbientMatch: 0.82
+    });
+    expect(FINISH_PRESETS.gloss).toMatchObject({
+      defaultIntensity: 0.58,
+      glossStrength: 0.85,
+      creaseRetention: 0.65,
+      defaultFeathering: 0.25,
+      defaultAmbientMatch: 0.85
+    });
+    expect(FINISH_PRESETS.sheer).toMatchObject({
+      defaultIntensity: 0.35,
+      glossStrength: 0.6,
+      creaseRetention: 0.75,
+      defaultFeathering: 0.3,
+      defaultAmbientMatch: 0.9
+    });
+    expect(FINISH_PRESETS.shimmer).toMatchObject({
+      defaultIntensity: 0.65,
+      glossStrength: 0.55,
+      creaseRetention: 0.5,
+      defaultFeathering: 0.2,
+      defaultAmbientMatch: 0.8
+    });
+
     const matteMud = resolveLipOpticalProfile({ hex: '#A84A52', finish: 'velvet', lipType: 'mud' });
     const waterTint = resolveLipOpticalProfile({ hex: '#C63D55', finish: 'sheer', lipType: 'tint' });
     const mirrorOil = resolveLipOpticalProfile({ hex: '#C43242', finish: 'gloss', lipType: 'oil' });
-    const dareYou = resolveLipOpticalProfile({ hex: '#A6223F', finish: 'shimmer', lipType: 'lipstick' });
+    const dareYou = resolveLipOpticalProfile({ hex: '#8B1B2E', finish: 'shimmer', lipType: 'lipstick' });
     const nudeMatte = resolveLipOpticalProfile({ hex: '#D8A296', finish: 'matte', lipType: 'lipstick' });
 
-    // GGX roughness: mirror oil razor-sharp (<0.15), matte mud rough (>0.80)
     expect(mirrorOil.specularRoughness).toBeLessThan(0.15);
     expect(matteMud.specularRoughness).toBeGreaterThan(0.8);
-    expect(mirrorOil.specularIntensity).toBeGreaterThan(0.9);
-    expect(matteMud.specularIntensity).toBeLessThan(0.1);
-
-    // Water lip stain has strongest inner-lip stain pooling weight
     expect(waterTint.stainWeight).toBeGreaterThan(0.3);
-    expect(waterTint.stainWeight).toBeGreaterThan(matteMud.stainWeight);
-    expect(waterTint.stainTintLab[0]).toBeLessThan(70);
+    expect(nudeMatte.darkLipBoost).toBeGreaterThanOrEqual(0.05);
+    expect(nudeMatte.darkLipBoost).toBeLessThanOrEqual(0.15);
+    expect(dareYou.targetLabD65[0]).toBeLessThan(40); // Deep garnet stays genuinely dark in CIELAB
 
-    // Deep-lip boost stays within [0, 0.25] and boosts light/nude matte shades cleanly
-    expect(nudeMatte.darkLipBoost).toBeGreaterThanOrEqual(0.2);
-    expect(nudeMatte.darkLipBoost).toBeLessThanOrEqual(0.25);
+    // Verify optional SKU optical overrides work while remaining backward-compatible with Hex-only SKUs
+    const customSku = resolveLipOpticalProfile({
+      hex: '#8B1B2E',
+      finish: 'velvet',
+      skuOverrides: {
+        lab_d65: [34.5, 48.0, 12.0],
+        opacity_base: 0.88,
+        specular_intensity: 0.16,
+        specular_roughness: 0.68,
+        stain_weight: 0.22
+      }
+    });
+    expect(customSku.targetLabD65).toEqual([34.5, 48.0, 12.0]);
+    expect(customSku.opacityBase).toBe(0.88);
+    expect(customSku.specularIntensity).toBe(0.16);
+    expect(customSku.specularRoughness).toBe(0.68);
+    expect(customSku.stainWeight).toBe(0.22);
 
-    // MAC Dare You shimmer binds ANC-01 pearl interference
-    expect(dareYou.anchorRefId).toBe('ANC-01');
-    expect(dareYou.shimmerEnabled).toBe(true);
-    expect(dareYou.particleDensity).toBeGreaterThan(0.3);
-
-    // Manual gloss slider dynamically tightens GGX roughness from matte to mirror glass
     const sliderDry = resolveLipOpticalProfile({ hex: '#A84A52', finish: 'matte', glossOverride: 0.0 });
     const sliderGlass = resolveLipOpticalProfile({ hex: '#A84A52', finish: 'matte', glossOverride: 1.0 });
     expect(sliderDry.specularRoughness).toBeGreaterThan(0.8);

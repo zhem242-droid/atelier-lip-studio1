@@ -1,4 +1,4 @@
-import type { ColorFamily, FinishType, SkinUndertone } from './colorScience';
+import { FINISH_PRESETS, type ColorFamily, type FinishType, type SkinUndertone } from './colorScience';
 
 export type CosmeticCategory = 'lipstick' | 'blush' | 'eyeshadow' | 'brow' | 'foundation';
 
@@ -81,7 +81,22 @@ export type LipApplicationStyle = 'full' | 'gradient' | 'blurred';
 export type BlushStyle = 'apple' | 'draped' | 'sunkissed';
 export type EyeshadowStyle = 'natural' | 'smoky' | 'cat';
 
-export interface CosmeticProductShade {
+export interface SkuOpticalOverrides {
+  /** 可选：D65 标准白卡厚涂实测 CIELAB [L*, a*, b*] */
+  lab_d65?: [number, number, number];
+  /** 可选：基础遮盖度 (0.0 - 1.0) */
+  opacity_base?: number;
+  /** 可选：深唇补偿系数 (0.0 - 0.25) */
+  opacity_dark_lip_boost?: number;
+  /** 可选：镜面高光强度 (0.0 - 1.0) */
+  specular_intensity?: number;
+  /** 可选：高光粗糙度 (0.05 - 1.0) */
+  specular_roughness?: number;
+  /** 可选：染唇渗透权重 (0.0 - 0.5) */
+  stain_weight?: number;
+}
+
+export interface CosmeticProductShade extends SkuOpticalOverrides {
   id: string;
   category?: CosmeticCategory;
   brandId: string;
@@ -107,6 +122,7 @@ export interface LipTypeOpticalDefaults {
   glossOverride: number; // -1 means follow finish preset
   creaseRetention: number;
   feathering: number;
+  ambientMatch: number;
 }
 
 /**
@@ -163,65 +179,74 @@ export function inferLipProductType(shade: CosmeticProductShade): LipProductType
 export function getLipTypeOpticalDefaults(
   lipType: LipProductType,
   finish: FinishType,
-  presetCreaseRetention: number
+  presetCreaseRetention?: number
 ): LipTypeOpticalDefaults {
+  const preset = FINISH_PRESETS[finish];
+  const baseCrease = presetCreaseRetention ?? preset.creaseRetention;
   switch (lipType) {
     case 'liquid':
       return {
         applicationStyle: 'full',
-        intensity: finish === 'gloss' ? 0.84 : 0.88,
-        glossOverride: finish === 'gloss' ? 0.9 : finish === 'velvet' ? 0.14 : -1,
-        creaseRetention: finish === 'gloss' ? 0.34 : Math.min(0.76, presetCreaseRetention),
-        feathering: 0.32
+        intensity: finish === 'gloss' ? 0.66 : 0.84,
+        glossOverride: finish === 'gloss' ? 0.88 : finish === 'velvet' ? 0.08 : -1,
+        creaseRetention: finish === 'gloss' ? 0.60 : Math.max(0.35, baseCrease),
+        feathering: finish === 'gloss' ? 0.22 : 0.16,
+        ambientMatch: preset.defaultAmbientMatch
       };
     case 'mud':
       return {
         applicationStyle: 'blurred',
-        intensity: 0.82,
+        intensity: 0.78,
         glossOverride: 0.02,
-        creaseRetention: 0.66,
-        feathering: 0.78
+        creaseRetention: 0.35,
+        feathering: 0.32,
+        ambientMatch: 0.78
       };
     case 'tint':
       return {
         applicationStyle: 'full',
-        intensity: 0.64,
-        glossOverride: finish === 'gloss' || finish === 'sheer' ? 0.62 : 0.2,
-        creaseRetention: 0.78,
-        feathering: 0.62
+        intensity: 0.56,
+        glossOverride: finish === 'gloss' || finish === 'sheer' ? 0.65 : 0.22,
+        creaseRetention: 0.68,
+        feathering: 0.28,
+        ambientMatch: 0.86
       };
     case 'gloss':
       return {
         applicationStyle: 'full',
-        intensity: 0.52,
-        glossOverride: 0.96,
-        creaseRetention: 0.28,
-        feathering: 0.44
+        intensity: 0.54,
+        glossOverride: 0.88,
+        creaseRetention: 0.65,
+        feathering: 0.25,
+        ambientMatch: 0.85
       };
     case 'oil':
       return {
         applicationStyle: 'full',
         intensity: 0.38,
-        glossOverride: 1.0,
-        creaseRetention: 0.24,
-        feathering: 0.56
+        glossOverride: 0.92,
+        creaseRetention: 0.70,
+        feathering: 0.28,
+        ambientMatch: 0.88
       };
     case 'balm':
       return {
         applicationStyle: 'full',
-        intensity: 0.44,
-        glossOverride: 0.52,
-        creaseRetention: 0.74,
-        feathering: 0.64
+        intensity: 0.38,
+        glossOverride: 0.58,
+        creaseRetention: 0.75,
+        feathering: 0.30,
+        ambientMatch: 0.90
       };
     case 'lipstick':
     default:
       return {
         applicationStyle: 'full',
-        intensity: 0.78,
+        intensity: preset.defaultIntensity,
         glossOverride: -1,
-        creaseRetention: presetCreaseRetention,
-        feathering: 0.46
+        creaseRetention: baseCrease,
+        feathering: preset.defaultFeathering,
+        ambientMatch: preset.defaultAmbientMatch
       };
   }
 }
@@ -244,6 +269,8 @@ export interface LipstickConfig {
   feathering: number;
   /** 0..1 ambient lighting temperature match */
   ambientMatch: number;
+  /** Optional SKU-level calibrated optical overrides (backward compatible with Hex-only SKUs) */
+  skuOpticalOverrides?: SkuOpticalOverrides;
 }
 
 export interface BlushConfig {
@@ -418,11 +445,11 @@ export const DEFAULT_LIPSTICK_CONFIG: LipstickConfig = {
   finish: 'velvet',
   lipType: 'lipstick',
   applicationStyle: 'full',
-  intensity: 0.78,
+  intensity: 0.75,
   glossOverride: -1,
-  creaseRetention: 0.85,
-  feathering: 0.48,
-  ambientMatch: 0.62
+  creaseRetention: 0.35,
+  feathering: 0.28,
+  ambientMatch: 0.78
 };
 
 export const DEFAULT_FULL_FACE_CONFIG: FullFaceMakeupConfig = {

@@ -90,14 +90,7 @@ export function App() {
   const [activeShades, setActiveShades] = useState<
     Partial<Record<CosmeticCategory, CosmeticProductShade>>
   >({});
-  const [makeupConfig, setMakeupConfig] = useState<FullFaceMakeupConfig>(() =>
-    IS_LIP_ONLY_EDITION
-      ? {
-          ...DEFAULT_FULL_FACE_CONFIG,
-          lipstick: { ...DEFAULT_FULL_FACE_CONFIG.lipstick, creaseRetention: 0 }
-        }
-      : DEFAULT_FULL_FACE_CONFIG
-  );
+  const [makeupConfig, setMakeupConfig] = useState<FullFaceMakeupConfig>(DEFAULT_FULL_FACE_CONFIG);
 
   const [viewMode, setViewMode] = useState<StageViewMode>('tryon');
   const [splitRatio, setSplitRatio] = useState(0.5);
@@ -400,6 +393,14 @@ export function App() {
         const preset = FINISH_PRESETS[shade.finish];
         const lipType = inferLipProductType(shade);
         const opt = getLipTypeOpticalDefaults(lipType, shade.finish, preset.creaseRetention);
+        const skuOpticalOverrides = {
+          lab_d65: shade.lab_d65,
+          opacity_base: shade.opacity_base,
+          opacity_dark_lip_boost: shade.opacity_dark_lip_boost,
+          specular_intensity: shade.specular_intensity,
+          specular_roughness: shade.specular_roughness,
+          stain_weight: shade.stain_weight
+        };
         setMakeupConfig((prev) => ({
           ...prev,
           lipstick: {
@@ -411,8 +412,10 @@ export function App() {
             applicationStyle: opt.applicationStyle,
             intensity: opt.intensity,
             glossOverride: opt.glossOverride,
-            creaseRetention: IS_LIP_ONLY_EDITION ? 0 : opt.creaseRetention,
-            feathering: opt.feathering
+            creaseRetention: opt.creaseRetention,
+            feathering: opt.feathering,
+            ambientMatch: opt.ambientMatch,
+            skuOpticalOverrides
           }
         }));
       } else if (cat === 'blush') {
@@ -456,6 +459,14 @@ export function App() {
       const preset = FINISH_PRESETS[resolved.finish];
       const lipType = inferLipProductType(resolved);
       const opt = getLipTypeOpticalDefaults(lipType, resolved.finish, preset.creaseRetention);
+      const skuOpticalOverrides = {
+        lab_d65: resolved.lab_d65,
+        opacity_base: resolved.opacity_base,
+        opacity_dark_lip_boost: resolved.opacity_dark_lip_boost,
+        specular_intensity: resolved.specular_intensity,
+        specular_roughness: resolved.specular_roughness,
+        stain_weight: resolved.stain_weight
+      };
       setActiveShades((prev) => ({ ...prev, lipstick: resolved }));
       setMakeupConfig((prev) => ({
         ...prev,
@@ -469,10 +480,10 @@ export function App() {
           intensity: edition?.intensityOverride ?? opt.intensity,
           glossOverride:
             edition?.glossOverride !== undefined ? edition.glossOverride : opt.glossOverride,
-          creaseRetention: IS_LIP_ONLY_EDITION
-            ? 0
-            : (edition?.creaseRetention ?? opt.creaseRetention),
-          feathering: opt.feathering
+          creaseRetention: opt.creaseRetention,
+          feathering: opt.feathering,
+          ambientMatch: opt.ambientMatch,
+          skuOpticalOverrides
         }
       }));
     },
@@ -508,8 +519,12 @@ export function App() {
             hex,
             finish,
             lipType: 'lipstick',
+            intensity: preset.defaultIntensity,
             glossOverride: -1,
-            creaseRetention: IS_LIP_ONLY_EDITION ? 0 : preset.creaseRetention
+            creaseRetention: preset.creaseRetention,
+            feathering: preset.defaultFeathering,
+            ambientMatch: preset.defaultAmbientMatch,
+            skuOpticalOverrides: undefined
           }
         }));
       } else if (activeCategory === 'blush') {
@@ -553,9 +568,9 @@ export function App() {
         applicationStyle: opt.applicationStyle,
         intensity: opt.intensity,
         glossOverride: opt.glossOverride,
-        creaseRetention: IS_LIP_ONLY_EDITION ? 0 : opt.creaseRetention,
+        creaseRetention: opt.creaseRetention,
         feathering: opt.feathering,
-        ambientMatch: 0.62
+        ambientMatch: opt.ambientMatch
       }
     }));
   }, [activeShades.lipstick]);

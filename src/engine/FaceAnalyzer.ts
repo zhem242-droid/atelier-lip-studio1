@@ -42,10 +42,14 @@ export interface FaceAnalysisResult {
   bareLipRgb: RGBColor;
   bareLipLab: LabColor;
   bareLipMeanY: number;
+  /** True mean CIELAB L* across the entire bare lip region (drives lightRatio = blurL / meanLipL) */
+  bareLipMeanL: number;
   perioralSkinRgb: RGBColor;
   skinDiagnosis: SkinDiagnosis;
   sceneExposure: number;
   ambientTint: [number, number, number];
+  /** Estimated CIELAB ambient color-temperature shift [dL, da, db] from perioral/cheek skin */
+  envShiftLab: [number, number, number];
   lightDir: [number, number];
 }
 
@@ -262,22 +266,45 @@ export async function analyzeFaceImage(
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const imgData = ctx ? ctx.getImageData(0, 0, width, height).data : new Uint8ClampedArray(0);
 
-  // Sample bare lip pixels (midpoint between outer and inner contour on upper & lower lip)
+  // Sample bare lip pixels across upper & lower lip body for accurate meanLab L* & bare lip tone
   const lipSamplePoints: Point2D[] = [
     { x: (landmarks[0].x + landmarks[13].x) * 0.5, y: (landmarks[0].y + landmarks[13].y) * 0.5 },
     { x: (landmarks[37].x + landmarks[82].x) * 0.5, y: (landmarks[37].y + landmarks[82].y) * 0.5 },
     { x: (landmarks[267].x + landmarks[312].x) * 0.5, y: (landmarks[267].y + landmarks[312].y) * 0.5 },
+    { x: (landmarks[39].x + landmarks[81].x) * 0.5, y: (landmarks[39].y + landmarks[81].y) * 0.5 },
+    { x: (landmarks[269].x + landmarks[311].x) * 0.5, y: (landmarks[269].y + landmarks[311].y) * 0.5 },
     { x: (landmarks[17].x + landmarks[14].x) * 0.5, y: (landmarks[17].y + landmarks[14].y) * 0.5 },
     { x: (landmarks[84].x + landmarks[87].x) * 0.5, y: (landmarks[84].y + landmarks[87].y) * 0.5 },
-    { x: (landmarks[314].x + landmarks[317].x) * 0.5, y: (landmarks[314].y + landmarks[317].y) * 0.5 }
+    { x: (landmarks[314].x + landmarks[317].x) * 0.5, y: (landmarks[314].y + landmarks[317].y) * 0.5 },
+    { x: (landmarks[181].x + landmarks[178].x) * 0.5, y: (landmarks[181].y + landmarks[178].y) * 0.5 },
+    { x: (landmarks[405].x + landmarks[402].x) * 0.5, y: (landmarks[405].y + landmarks[402].y) * 0.5 }
   ];
   const bareLipRgb = sampleMedianColor(imgData, width, height, lipSamplePoints);
   const bareLipLab = rgbToLab(bareLipRgb.r, bareLipRgb.g, bareLipRgb.b);
   const bareLipMeanY =
     (0.299 * bareLipRgb.r + 0.587 * bareLipRgb.g + 0.114 * bareLipRgb.b) / 255;
 
-  // Sample cheek & chin skin excluding lips
-  const skinSampleIndices = [50, 101, 205, 280, 330, 425, 199, 175];
+  // Compute mean CIELAB L* across all sampled bare-lip patches (robust reference for lightRatio = blurL / meanLipL)
+  let sumLipL = 0;
+  let lipLCount = 0;
+  for (const pt of lipSamplePoints) {
+    const cx = Math.round(pt.x);
+    const cy = Math.round(pt.y);
+    for (let dy = -3; dy <= 3; dy += 2) {
+      for (let dx = -3; dx <= 3; dx += 2) {
+        const px = cx + dx;
+        const py = cy + dy;
+        if (px < 0 || px >= width || py < 0 || py >= height) continue;
+        const idx = (py * width + px) * 4;
+        sumLipL += rgbToLab(imgData[idx], imgData[idx + 1], imgData[idx + 2]).L;
+        lipLCount++;
+      }
+    }
+  }
+  const bareLipMeanL = Math.max(15.0, Math.min(88.0, lipLCount > 0 ? sumLipL / lipLCount : bareLipLab.L));
+
+  // Sample perioral skin & cheeks around lips (expanded ring outside mouth + cheeks + chin)
+  const skinSampleIndices = [50, 101, 205, 280, 330, 425, 199, 175, 164, 18, 200, 57, 287];
   const perioralSkinRgb = sampleMedianColor(
     imgData,
     width,
@@ -286,9 +313,15 @@ export async function analyzeFaceImage(
   );
   const skinDiagnosis = classifySkinUndertone(perioralSkinRgb);
 
-  // Calibrate room illumination exposure from facial skin lightness (prevents chalky neon pinks in indoor selfies)
+  // Calibrate room illumination exposure & ambient color-temperature shift from surrounding skin
+  // Neutral studio daylight reference: L* ≈ 68, a* ≈ 10.5, b* ≈ 14.5
   const skinLab = rgbToLab(perioralSkinRgb.r, perioralSkinRgb.g, perioralSkinRgb.b);
-  const sceneExposure = Math.max(0.55, Math.min(1.06, skinLab.L / 72.0));
+  const sceneExposure = Math.max(0.42, Math.min(1.12, skinLab.L / 68.0));
+  const envShiftLab: [number, number, number] = [
+    Math.max(-24, Math.min(10, (skinLab.L - 68.0) * 0.45)),
+    Math.max(-8, Math.min(8, (skinLab.a - 10.5) * 0.38)),
+    Math.max(-10, Math.min(10, (skinLab.b - 14.5) * 0.48))
+  ];
   const skinSum = Math.max(1, (perioralSkinRgb.r + perioralSkinRgb.g + perioralSkinRgb.b) / 3);
   const ambientTint: [number, number, number] = [
     Math.max(0.85, Math.min(1.15, (perioralSkinRgb.r / skinSum) * 0.92)),
@@ -296,13 +329,13 @@ export async function analyzeFaceImage(
     Math.max(0.85, Math.min(1.15, (perioralSkinRgb.b / skinSum) * 1.08 + (skinLab.b < 10 ? 0.04 : 0)))
   ];
 
-  // Estimate dominant scene light direction from cheek & forehead/chin luminance gradients
+  // Estimate dominant scene light direction from left/right cheek & forehead/chin luminance gradients
   const leftCheekY = samplePatchLuminance(imgData, width, height, landmarks[50]);
   const rightCheekY = samplePatchLuminance(imgData, width, height, landmarks[280]);
   const foreheadY = samplePatchLuminance(imgData, width, height, landmarks[10]);
   const chinY = samplePatchLuminance(imgData, width, height, landmarks[152]);
-  const lx = (rightCheekY - leftCheekY) * 2.4;
-  const ly = (chinY - foreheadY) * 1.8 - 0.55; // default slightly top-lit like studio portrait
+  const lx = (rightCheekY - leftCheekY) * 3.2;
+  const ly = (chinY - foreheadY) * 1.8 - 0.58; // default slightly top-lit like natural window/studio portrait
   const len = Math.max(0.001, Math.hypot(lx, ly));
   const lightDir: [number, number] = [lx / len, ly / len];
 
@@ -318,10 +351,12 @@ export async function analyzeFaceImage(
     bareLipRgb,
     bareLipLab,
     bareLipMeanY,
+    bareLipMeanL,
     perioralSkinRgb,
     skinDiagnosis,
     sceneExposure,
     ambientTint,
+    envShiftLab,
     lightDir
   };
 }

@@ -27,8 +27,17 @@ export interface FinishPreset {
   labelZh: string;
   labelEn: string;
   descriptionZh: string;
+  /** Default 浓淡 slider (0.15..1.0) when switching to this finish */
+  defaultIntensity: number;
+  /** Default 边缘羽化 slider (0.0..1.0) when switching to this finish */
+  defaultFeathering: number;
+  /** Default 环境光融合 slider (0.0..1.0) when switching to this finish */
+  defaultAmbientMatch: number;
+  /** Base optical opacity ceiling (0.0..1.0) */
   coverage: number;
+  /** Default 唇纹保留 slider (0.0..1.0) */
   creaseRetention: number;
+  /** Default 水光 slider (0.0..1.0) */
   glossStrength: number;
   specularPower: number;
   nativeShineSuppress: number;
@@ -42,39 +51,48 @@ export const FINISH_PRESETS: Record<FinishType, FinishPreset> = {
     id: 'matte',
     labelZh: '极致哑光',
     labelEn: 'Matte',
-    descriptionZh: '高饱和雾面显色，抑制油光，保留真实唇纹细节',
-    coverage: 0.90,
-    creaseRetention: 0.92,
+    descriptionZh: '高饱和雾面显色，抑制油光，保留真实唇纹与立体口裂',
+    defaultIntensity: 0.82,
+    defaultFeathering: 0.15,
+    defaultAmbientMatch: 0.80,
+    coverage: 0.94,
+    creaseRetention: 0.40,
     glossStrength: 0.0,
-    specularPower: 8,
-    nativeShineSuppress: 0.78,
-    velvetSheen: 0.10,
+    specularPower: 12,
+    nativeShineSuppress: 0.85,
+    velvetSheen: 0.08,
     shimmerStrength: 0.0,
-    edgeSoftness: 1.0
+    edgeSoftness: 0.9
   },
   velvet: {
     id: 'velvet',
-    labelZh: '柔雾丝绒',
+    labelZh: '雾面丝绒',
     labelEn: 'Velvet',
-    descriptionZh: '绵密丝绒质感，边缘柔焦过渡，唇峰带有细腻漫反射光晕',
-    coverage: 0.86,
-    creaseRetention: 0.82,
-    glossStrength: 0.08,
-    specularPower: 6,
-    nativeShineSuppress: 0.62,
-    velvetSheen: 0.28,
+    descriptionZh: '绵密丝绒柔雾质感，边缘柔焦过渡，保留唇面立体起伏',
+    defaultIntensity: 0.75,
+    defaultFeathering: 0.28,
+    defaultAmbientMatch: 0.78,
+    coverage: 0.90,
+    creaseRetention: 0.35,
+    glossStrength: 0.05,
+    specularPower: 16,
+    nativeShineSuppress: 0.68,
+    velvetSheen: 0.22,
     shimmerStrength: 0.0,
-    edgeSoftness: 1.35
+    edgeSoftness: 1.25
   },
   satin: {
     id: 'satin',
     labelZh: '奶油缎光',
     labelEn: 'Satin',
-    descriptionZh: '顺滑缎面光泽，兼顾高显色度与温润奶油光感',
-    coverage: 0.78,
-    creaseRetention: 0.65,
-    glossStrength: 0.35,
-    specularPower: 22,
+    descriptionZh: '顺滑缎面微光泽，兼顾浓郁显色与真实温润立体感',
+    defaultIntensity: 0.72,
+    defaultFeathering: 0.18,
+    defaultAmbientMatch: 0.82,
+    coverage: 0.86,
+    creaseRetention: 0.50,
+    glossStrength: 0.30,
+    specularPower: 42,
     nativeShineSuppress: 0.15,
     velvetSheen: 0.0,
     shimmerStrength: 0.0,
@@ -84,42 +102,51 @@ export const FINISH_PRESETS: Record<FinishType, FinishPreset> = {
     id: 'gloss',
     labelZh: '镜面水光',
     labelEn: 'Gloss',
-    descriptionZh: '玻璃唇清漆反光膜感，强镜面高光与果冻通透感',
-    coverage: 0.68,
-    creaseRetention: 0.38,
-    glossStrength: 0.88,
-    specularPower: 112,
+    descriptionZh: '清透玻璃唇反光膜感，集中锐利湿润高光与果冻立体感',
+    defaultIntensity: 0.58,
+    defaultFeathering: 0.25,
+    defaultAmbientMatch: 0.85,
+    coverage: 0.82,
+    creaseRetention: 0.65,
+    glossStrength: 0.85,
+    specularPower: 120,
     nativeShineSuppress: 0.0,
     velvetSheen: 0.0,
     shimmerStrength: 0.0,
-    edgeSoftness: 0.85
+    edgeSoftness: 0.95
   },
   sheer: {
     id: 'sheer',
     labelZh: '清透润唇',
     labelEn: 'Sheer',
-    descriptionZh: '半透明水润显色，自然透出原生唇色与唇部纹理',
-    coverage: 0.36,
-    creaseRetention: 0.78,
-    glossStrength: 0.55,
-    specularPower: 36,
+    descriptionZh: '半透明水润显色，自然透出原生唇色与真实唇部肌理',
+    defaultIntensity: 0.35,
+    defaultFeathering: 0.30,
+    defaultAmbientMatch: 0.90,
+    coverage: 0.72,
+    creaseRetention: 0.75,
+    glossStrength: 0.60,
+    specularPower: 76,
     nativeShineSuppress: 0.0,
     velvetSheen: 0.0,
     shimmerStrength: 0.0,
-    edgeSoftness: 1.25
+    edgeSoftness: 1.15
   },
   shimmer: {
     id: 'shimmer',
-    labelZh: '细闪星钻',
+    labelZh: '细闪偏光',
     labelEn: 'Shimmer',
-    descriptionZh: '细腻微珠光碎闪颗粒随高光起伏闪烁，打造星钻唇妆',
-    coverage: 0.78,
-    creaseRetention: 0.58,
-    glossStrength: 0.62,
-    specularPower: 82,
+    descriptionZh: '细腻受光面高频微细闪随唇峰起伏闪烁，立体灵动',
+    defaultIntensity: 0.65,
+    defaultFeathering: 0.20,
+    defaultAmbientMatch: 0.80,
+    coverage: 0.85,
+    creaseRetention: 0.50,
+    glossStrength: 0.55,
+    specularPower: 86,
     nativeShineSuppress: 0.05,
     velvetSheen: 0.0,
-    shimmerStrength: 0.48,
+    shimmerStrength: 0.62,
     edgeSoftness: 1.0
   }
 };

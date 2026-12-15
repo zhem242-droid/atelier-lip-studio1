@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atelier-lip-cache-v9';
+const CACHE_NAME = 'atelier-lip-cache-v10';
 const PRECACHE_URLS = [
   './',
   './manifest.webmanifest',

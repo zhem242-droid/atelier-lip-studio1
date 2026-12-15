@@ -184,8 +184,11 @@ export const FineTuneDrawer: React.FC<FineTuneDrawerProps> = ({
                   onClick={() =>
                     onChangeLipstick({
                       finish: f,
-                      glossOverride: -1,
-                      creaseRetention: p.creaseRetention
+                      intensity: p.defaultIntensity,
+                      glossOverride: p.glossStrength,
+                      creaseRetention: p.creaseRetention,
+                      feathering: p.defaultFeathering,
+                      ambientMatch: p.defaultAmbientMatch
                     })
                   }
                   className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] transition-colors ${
@@ -211,9 +214,9 @@ export const FineTuneDrawer: React.FC<FineTuneDrawerProps> = ({
               </div>
               <input
                 type="range"
-                min={0.1}
+                min={0}
                 max={1}
-                step={0.05}
+                step={0.01}
                 value={makeupConfig.lipstick.feathering}
                 onChange={(e) => onChangeLipstick({ feathering: parseFloat(e.target.value) })}
                 className="atelier-slider"
@@ -231,7 +234,7 @@ export const FineTuneDrawer: React.FC<FineTuneDrawerProps> = ({
                 type="range"
                 min={0}
                 max={1}
-                step={0.05}
+                step={0.01}
                 value={makeupConfig.lipstick.ambientMatch}
                 onChange={(e) => onChangeLipstick({ ambientMatch: parseFloat(e.target.value) })}
                 className="atelier-slider"
