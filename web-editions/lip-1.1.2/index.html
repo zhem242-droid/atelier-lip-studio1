@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; media-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#8C1D35" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Atelier Lip 1.1.2" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <title>Atelier Lip 1.1.2 · 拟真口红试色实验室</title>
+    <script type="module" crossorigin src="./assets/index-CMxbOKpo.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CjR2gw-O.css">
+  </head>
+  <body class="bg-[#F7F4F0] text-[#1A1615] antialiased selection:bg-[#8C1D35]/15 selection:text-[#8C1D35]">
+    <div id="root"></div>
+    <script>
+      if (window.location.protocol === 'file:') {
+        document.getElementById('root').innerHTML =
+          '<div style="max-width:440px;margin:48px auto;padding:24px;border-radius:20px;background:#fff;border:1px solid #E7E0D9;font-family:system-ui,-apple-system,sans-serif;line-height:1.65;color:#1A1615;box-shadow:0 8px 30px rgba(0,0,0,0.06)">' +
+          '<h2 style="margin:0 0 8px;font-size:18px;color:#8C1D35">请通过本地服务打开网页版</h2>' +
+          '<p style="margin:0 0 12px;font-size:13px;color:#5C514E">直接双击 <code>index.html</code>（<code>file://</code> 协议）会被浏览器安全策略拦截，导致人脸检测与试色引擎无法加载。</p>' +
+          '<div style="padding:12px 14px;border-radius:12px;background:#FFF5F6;border:1px solid rgba(140,29,53,0.2);font-size:13px;color:#1A1615">' +
+          '<strong>正确打开方式：</strong><br/>返回上一级 <code>初版app</code> 文件夹，双击 <strong>启动1.1.2网页版.bat</strong>，系统将自动启动本地服务并在浏览器打开试色页面。' +
+          '</div></div>';
+      }
+    </script>
+  </body>
+</html>
