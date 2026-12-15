@@ -29,6 +29,7 @@ uniform sampler2D uMask;      // lip 4-channel mask
 uniform sampler2D uFaceMask;  // R=foundation, G=blush, B=eyeshadow, A=brow
 
 uniform vec2 uTexelSize;
+uniform vec4 uLipBounds;  // normalized (minX, minY, width, height) of lip ROI
 uniform vec3 uAmbientTint;
 uniform vec2 uLightDir;
 uniform float uBareLipMeanY;
@@ -244,7 +245,7 @@ void main() {
   }
 
   // =========================================================================
-  // LAYER 5: LIPSTICK (Optical Lip Shader v3 — Subsurface + Crease Pooling)
+  // LAYER 5: LIPSTICK (Optical Lip Shader v4 — True Hue CIELAB + Realistic Glass Gloss)
   // =========================================================================
   if (uEnabled < 0.5) {
     fragColor = vec4(clamp(workingRgb, 0.0, 1.0), 1.0);
@@ -258,9 +259,10 @@ void main() {
     return;
   }
 
-  float lipRegion = mask.g;
-  float innerDepth = mask.b;
-  float edgeDist = mask.a;
+  float lipRegion = mask.g;   // 1.0 = upper lip, 0.0 = lower lip
+  float innerDepth = mask.b;  // 1.0 = inner parting line -> 0.0 = outer border
+  float edgeDist = mask.a;    // 0.0 = outer border -> 1.0 = plump ridge center
+  vec2 lipUv = clamp((vUv - uLipBounds.xy) / max(uLipBounds.zw, vec2(0.001)), 0.0, 1.0);
 
   float styleWeight = 1.0;
   if (uStyleMode == 1) {
@@ -269,77 +271,70 @@ void main() {
     styleWeight = smoothstep(0.0, 0.45, lipAlpha) * 0.92;
   }
 
-  float cornerTaper = mix(0.54, 1.0, smoothstep(0.0, 0.44, edgeDist));
+  // Natural outer-rim translucency & mouth-corner tapering (prevents flat pasted edges)
+  float rimSoft = mix(0.66, 1.0, smoothstep(0.0, 0.42, edgeDist));
+  float cornerTaper = mix(0.58, 1.0, smoothstep(0.0, 0.36, edgeDist));
   float effMask = clamp(lipAlpha * styleWeight, 0.0, 1.0);
-  float cov = clamp(uCoverage * cornerTaper, 0.0, 0.95);
+  float effCov = clamp(uCoverage * cornerTaper * rimSoft, 0.0, 0.96);
 
-  vec3 adaptedTarget = mix(uTargetRgb, clamp(uTargetRgb * uAmbientTint, 0.0, 1.0), uAmbientMatch * 0.56);
+  // Subtle ambient white-balance adaptation (low weight prevents warm indoor light from shifting cool reds to orange-brown)
+  vec3 adaptedTarget = mix(uTargetRgb, clamp(uTargetRgb * uAmbientTint, 0.0, 1.0), uAmbientMatch * 0.22);
 
   vec3 origLab = rgbToLab(workingRgb);
   vec3 targetLab = rgbToLab(adaptedTarget);
 
-  float shadowRatio = clamp(yOrig / max(uBareLipMeanY, 0.12), 0.14, 1.32);
-  float deepSeamAO = smoothstep(0.26, 0.90, shadowRatio);
+  float shadowRatio = clamp(yOrig / max(uBareLipMeanY, 0.12), 0.18, 1.32);
+  float deepSeamAO = smoothstep(0.24, 0.88, shadowRatio);
 
   float nativeHotspot = max(0.0, yHigh - 0.015);
-  float suppressedYLow = yLow - nativeHotspot * uNativeSuppress * 0.45;
+  float suppressedYLow = yLow - nativeHotspot * uNativeSuppress * 0.42;
 
-  float calibratedTargetL = targetLab.x * uSceneExposure;
-  float relShade = (suppressedYLow - uBareLipMeanY) / max(uBareLipMeanY, 0.14);
-  float contourGain = clamp(1.0 + relShade * mix(0.84, 0.58, cov), 0.24, 1.42);
+  // Separate non-linear buildup curves calibrated to 15% / 40% / 75% / 95% real lip layering:
+  // - Chroma builds early and stays hue-locked (clean rosy/ruby tint at 15%-40%, rich pigment at 75%-95%)
+  // - Lightness builds gently so low/mid layers stay luminous and never collapse into dark mud
+  float chromaMix = pow(effCov, 0.78);
+  float lumaMix = pow(effCov, 1.18);
 
-  float beerDepth = (uFinishId == 3 || uFinishId == 4) ? (1.0 - innerDepth * 0.14) : 1.0;
-  float rawLitL = clamp(calibratedTargetL * contourGain * beerDepth, 3.0, 94.0);
+  float sceneExp = clamp(mix(1.0, uSceneExposure, 0.40), 0.80, 1.08);
+  float calibratedTargetL = clamp(targetLab.x * sceneExp + 3.0 * (1.0 - effCov * 0.55), 10.0, 92.0);
+  float relShade = (suppressedYLow - uBareLipMeanY) / max(uBareLipMeanY, 0.16);
+  float contourGain = clamp(1.0 + relShade * mix(0.74, 0.52, lumaMix), 0.46, 1.36);
 
-  float maxAllowedL = origLab.x + mix(1.5, 9.5, deepSeamAO) * (1.0 - cov * 0.35);
-  float litTargetL = min(rawLitL, maxAllowedL);
+  // Glossy / sheer clearcoats concentrate juicy optical depth gently toward the inner moist lip line
+  float innerDepthDark = 1.0 - innerDepth * mix(0.05, 0.14, clamp(uGlossStrength, 0.0, 1.0));
+  float litTargetL = clamp(calibratedTargetL * contourGain * innerDepthDark, 8.0, 94.0);
 
-  float blendedL = mix(origLab.x, litTargetL, cov);
-  float aoFactor = mix(pow(shadowRatio, 1.18), 1.0, deepSeamAO);
-  blendedL = clamp(blendedL * mix(1.0, aoFactor, 0.72), 2.0, 96.0);
+  float blendedL = mix(origLab.x, litTargetL, lumaMix);
+  float aoFactor = mix(pow(shadowRatio, 1.12), 1.0, deepSeamAO);
+  blendedL = clamp(blendedL * mix(1.0, aoFactor, 0.38), 4.0, 96.0);
 
-  // Subtle pigment pooling in deep vertical creases (negative yHigh valleys)
-  float valleyPool = smoothstep(-0.005, -0.045, yHigh);
-  blendedL = clamp(blendedL - valleyPool * cov * 5.2, 2.0, 96.0);
+  // Subtle pigment pooling in vertical creases only when user enables crease retention
+  float valleyPool = smoothstep(-0.006, -0.045, yHigh);
+  blendedL = clamp(blendedL - valleyPool * effCov * 3.8 * uCreaseRetain, 4.0, 96.0);
 
-  vec2 shadowTargetAB = targetLab.yz * mix(0.66, 1.04, deepSeamAO);
-  vec2 blendedAB = mix(origLab.yz, shadowTargetAB, cov) * (1.0 + valleyPool * cov * 0.08);
+  // Hue-locked perceptual CIELAB chroma blending (eliminates linear-RGB multiply orange-brown mud shift)
+  float glossChromaBoost = 1.0 + clamp(uGlossStrength, 0.0, 1.0) * 0.12 * effCov;
+  float innerChromaBoost = 1.0 + innerDepth * 0.07 * effCov;
+  vec2 shadowTargetAB = targetLab.yz * mix(0.78, 1.03, deepSeamAO) * glossChromaBoost * innerChromaBoost;
+  vec2 blendedAB = mix(origLab.yz, shadowTargetAB, chromaMix);
 
-  float creaseBoost = yHigh * uCreaseRetain * 108.0;
+  float creaseBoost = yHigh * uCreaseRetain * 96.0;
   if (uNativeSuppress > 0.3 && yHigh > 0.025) {
     creaseBoost *= (1.0 - uNativeSuppress * 0.65);
   }
-  blendedL = clamp(blendedL + creaseBoost, 2.0, 96.0);
+  blendedL = clamp(blendedL + creaseBoost, 4.0, 96.0);
 
-  vec3 diffuseSrgb = labToRgb(vec3(blendedL, blendedAB.x, blendedAB.y));
+  vec3 tintedRgb = labToRgb(vec3(blendedL, blendedAB.x, blendedAB.y));
 
-  vec3 pigmentTrans = clamp(srgbToLinear(adaptedTarget) * 1.16, vec3(0.02), vec3(1.0));
-  vec3 subtractiveLin = srgbToLinear(workingRgb) * mix(vec3(1.0), pigmentTrans, cov * 0.90);
-  vec3 subtractiveSrgb = linearToSrgb(subtractiveLin);
-  float diffuseWeight = (uFinishId == 4)
-    ? 0.30
-    : (uFinishId == 3)
-    ? 0.46
-    : (uFinishId == 2)
-    ? 0.58
-    : (uFinishId == 1)
-    ? 0.65
-    : 0.70;
-  vec3 tintedRgb = mix(subtractiveSrgb, diffuseSrgb, diffuseWeight);
-
-  float creaseMul = clamp(yOrig / max(yLow, 0.06), 0.54, 1.46);
-  tintedRgb *= mix(1.0, creaseMul, uCreaseRetain * 0.46);
-  vec3 lipDetail = sensorGrain * mix(0.30, 0.62, uCreaseRetain);
+  float creaseMul = clamp(yOrig / max(yLow, 0.06), 0.62, 1.38);
+  tintedRgb *= mix(1.0, creaseMul, uCreaseRetain * 0.42);
+  vec3 lipDetail = sensorGrain * mix(0.24, 0.56, uCreaseRetain);
   if (uNativeSuppress > 0.3 && yHigh > 0.022) {
     lipDetail *= (1.0 - uNativeSuppress * 0.60);
   }
   tintedRgb = clamp(tintedRgb + lipDetail, 0.0, 1.0);
 
-  if (uFinishId == 3) {
-    float lumT = luma(tintedRgb);
-    tintedRgb = clamp(mix(vec3(lumT), tintedRgb, 1.12), 0.0, 1.0);
-  }
-
+  // Curved anatomical lip pillow normals + organic vertical micro-pleats for realistic wet gloss breakup
   float yL = luma(texture(uPhotoBlur, vUv - vec2(uTexelSize.x * 2.0, 0.0)).rgb);
   float yR = luma(texture(uPhotoBlur, vUv + vec2(uTexelSize.x * 2.0, 0.0)).rgb);
   float yU = luma(texture(uPhotoBlur, vUv - vec2(0.0, uTexelSize.y * 2.0)).rgb);
@@ -347,48 +342,82 @@ void main() {
   float hL = luma(texture(uPhoto, vUv - vec2(uTexelSize.x, 0.0)).rgb) - yL;
   float hR = luma(texture(uPhoto, vUv + vec2(uTexelSize.x, 0.0)).rgb) - yR;
 
-  float pillowCurve = (lipRegion > 0.5) ? 0.25 : -0.38;
-  vec3 N = normalize(vec3(
-    (yR - yL) * 4.5 + (hR - hL) * 2.4,
-    (yD - yU) * 4.5 + pillowCurve * (1.0 - edgeDist * 0.45),
-    0.88
+  float lowerCurveY = mix(0.52, -0.44, innerDepth);
+  float upperCurveY = mix(-0.46, 0.36, innerDepth);
+  float curveY = mix(lowerCurveY, upperCurveY, lipRegion);
+  float curveX = (lipUv.x - 0.5) * 0.55;
+
+  // Multi-frequency organic vertical lip micro-grooves (breaks mirror light into realistic wet slivers)
+  float grooveWave1 = sin(lipUv.x * 62.0 + sin(lipUv.x * 11.0 + lipUv.y * 4.5) * 1.6);
+  float grooveWave2 = sin(lipUv.x * 118.0 + sin(lipUv.x * 19.0 - lipUv.y * 6.0) * 1.2 + 1.4);
+  float microGroove = grooveWave1 * 0.62 + grooveWave2 * 0.38;
+  float grooveAmp = mix(0.28, 0.14, lipRegion) * smoothstep(0.10, 0.55, edgeDist);
+
+  vec3 N_broad = normalize(vec3(
+    (yR - yL) * 3.8 + curveX,
+    (yD - yU) * 3.8 + curveY,
+    0.92
+  ));
+  vec3 N_sharp = normalize(vec3(
+    (yR - yL) * 4.2 + (hR - hL) * 4.6 + curveX + microGroove * grooveAmp,
+    (yD - yU) * 4.2 + curveY,
+    0.90
   ));
 
-  vec3 L = normalize(vec3(uLightDir.x * 0.55, uLightDir.y * 0.55, 0.85));
+  vec3 L = normalize(vec3(uLightDir.x * 0.36, min(-0.22, uLightDir.y * 0.42 - 0.24), 0.90));
   vec3 V = vec3(0.0, 0.0, 1.0);
   vec3 H = normalize(L + V);
 
   if (uVelvetSheen > 0.01) {
-    float grazing = pow(1.0 - max(dot(N, V), 0.0), 2.4);
+    float grazing = pow(1.0 - max(dot(N_broad, V), 0.0), 2.4);
     float ridgeBand = smoothstep(0.15, 0.75, edgeDist);
     vec3 sheenColor = mix(adaptedTarget, vec3(1.0, 0.92, 0.92), 0.42);
-    tintedRgb += sheenColor * grazing * ridgeBand * uVelvetSheen * cov;
+    tintedRgb = clamp(tintedRgb + sheenColor * grazing * ridgeBand * uVelvetSheen * effCov, 0.0, 1.0);
   }
 
+  // Dual-lobe wet clearcoat & vertical-broken glass mirror specular (no milky plastic wash)
   if (uGlossStrength > 0.01) {
-    float ndoth = max(dot(N, H), 0.0);
-    float specLobe = pow(ndoth, max(4.0, uSpecularPower));
-    float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 3.2);
+    float centerFocus = smoothstep(0.04, 0.34, lipUv.x) * smoothstep(0.96, 0.66, lipUv.x);
+    float lowerCrest = (1.0 - lipRegion)
+      * smoothstep(0.16, 0.50, innerDepth)
+      * smoothstep(0.96, 0.58, innerDepth)
+      * smoothstep(0.16, 0.62, edgeDist)
+      * (0.35 + 0.65 * centerFocus);
+    float upperCrest = lipRegion
+      * smoothstep(0.14, 0.45, innerDepth)
+      * smoothstep(0.86, 0.46, innerDepth)
+      * smoothstep(0.14, 0.55, edgeDist)
+      * (0.25 + 0.75 * centerFocus)
+      * 0.44;
+    float glossZone = lowerCrest + upperCrest;
 
-    float lowerPillowBoost = mix(1.28, 0.65, lipRegion) * smoothstep(0.12, 0.82, edgeDist);
-    float creaseMask = smoothstep(-0.045, 0.015, yHigh);
-    float realGlint = smoothstep(0.01, 0.085, yHigh) * 0.88;
+    // Lobe 1: Subtle color-tinted hydrated clearcoat sheen (adds plumpness without washing out pigment)
+    float ndothBroad = max(dot(N_broad, H), 0.0);
+    float wetFilm = pow(ndothBroad, 20.0) * 0.13 * uGlossStrength * glossZone;
 
-    float totalSpec = (specLobe * 0.58 + realGlint * 0.68 + fresnel * specLobe * 0.42)
-      * lowerPillowBoost * creaseMask * uGlossStrength;
+    // Lobe 2: Tight, glass-like vertical-broken specular slivers along the curved lip crest
+    float ndothSharp = max(dot(N_sharp, H), 0.0);
+    float rawSharp = pow(ndothSharp, max(24.0, uSpecularPower));
+    float crispGlints = smoothstep(0.15, 0.80, rawSharp * (0.72 + 0.55 * max(0.0, microGroove)));
+    float photoGlint = smoothstep(0.012, 0.075, yHigh) * 0.62;
+    float mirrorGlint = (crispGlints * 0.74 + photoGlint * 0.52) * glossZone * pow(uGlossStrength, 1.15);
 
-    vec3 highlightTint = mix(vec3(1.0), adaptedTarget * 0.35 + vec3(0.75), 0.25);
-    tintedRgb = clamp(tintedRgb + highlightTint * totalSpec, 0.0, 1.0);
+    vec3 filmTint = mix(vec3(1.0, 0.96, 0.96), adaptedTarget * 0.55 + vec3(0.55), 0.45);
+    vec3 glintTint = vec3(1.0, 0.99, 0.98);
+    vec3 specLight = clamp(filmTint * wetFilm + glintTint * mirrorGlint, 0.0, 0.90);
+    // Optical screen-blend preserves jewel color saturation around wet highlights
+    tintedRgb = 1.0 - (1.0 - tintedRgb) * (1.0 - specLight);
   }
 
+  // Refined fine micro-pearl shimmer (silky luminous pearl sheen, never chunky square noise)
   if (uShimmer > 0.01) {
-    vec2 cell = floor(vUv / (uTexelSize * 1.8));
-    float rnd = hash21(cell);
-    float sparkleMask = smoothstep(0.955, 0.998, rnd);
-    float ndoth = max(dot(N, H), 0.0);
-    float specZone = smoothstep(0.35, 0.92, ndoth) * smoothstep(0.1, 0.7, edgeDist);
-    vec3 pearlColor = mix(vec3(1.0, 0.92, 0.82), adaptedTarget * 0.5 + vec3(0.65), 0.35);
-    tintedRgb = clamp(tintedRgb + pearlColor * sparkleMask * specZone * uShimmer * 0.85, 0.0, 1.0);
+    vec2 cellFine = floor(vUv / (uTexelSize * 1.15));
+    float rnd = hash21(cellFine);
+    float sparkleMask = smoothstep(0.965, 0.998, rnd);
+    float ndoth = max(dot(N_broad, H), 0.0);
+    float specZone = smoothstep(0.45, 0.94, ndoth) * smoothstep(0.14, 0.70, edgeDist);
+    vec3 pearlColor = mix(vec3(1.0, 0.93, 0.88), adaptedTarget * 0.55 + vec3(0.55), 0.45);
+    tintedRgb = clamp(tintedRgb + pearlColor * sparkleMask * specZone * uShimmer * 0.55, 0.0, 1.0);
   }
 
   vec3 finalRgb = mix(workingRgb, tintedRgb, effMask);
@@ -485,6 +514,7 @@ export class LipstickWebGLRenderer {
         'uMask',
         'uFaceMask',
         'uTexelSize',
+        'uLipBounds',
         'uAmbientTint',
         'uLightDir',
         'uBareLipMeanY',
@@ -630,6 +660,14 @@ export class LipstickWebGLRenderer {
     gl.uniform1i(this.uniforms.uFaceMask, 3);
 
     gl.uniform2f(this.uniforms.uTexelSize, 1 / Math.max(1, this.width), 1 / Math.max(1, this.height));
+    const lb = analysis.lipBounds;
+    gl.uniform4f(
+      this.uniforms.uLipBounds,
+      lb.minX / Math.max(1, this.width),
+      lb.minY / Math.max(1, this.height),
+      Math.max(1, lb.width) / Math.max(1, this.width),
+      Math.max(1, lb.height) / Math.max(1, this.height)
+    );
     gl.uniform3f(
       this.uniforms.uAmbientTint,
       analysis.ambientTint[0],
@@ -689,13 +727,18 @@ export class LipstickWebGLRenderer {
     const rgb = hexToRgb(lipConfig.hex);
     const enabled = lipConfig.shadeId ? 1.0 : 0.0;
     const gloss = lipConfig.glossOverride >= 0 ? lipConfig.glossOverride : preset.glossStrength;
+    // Dynamically tighten specular exponent with gloss so slider water-light always looks glassy, never milky
+    const effectiveSpecPower =
+      lipConfig.glossOverride >= 0
+        ? 22 + gloss * 108
+        : Math.max(preset.specularPower, 22 + gloss * 98);
 
     gl.uniform1f(this.uniforms.uEnabled, enabled);
     gl.uniform3f(this.uniforms.uTargetRgb, rgb.r / 255, rgb.g / 255, rgb.b / 255);
     gl.uniform1f(this.uniforms.uCoverage, preset.coverage * lipConfig.intensity);
     gl.uniform1f(this.uniforms.uCreaseRetain, lipConfig.creaseRetention);
     gl.uniform1f(this.uniforms.uGlossStrength, gloss);
-    gl.uniform1f(this.uniforms.uSpecularPower, preset.specularPower);
+    gl.uniform1f(this.uniforms.uSpecularPower, effectiveSpecPower);
     gl.uniform1f(this.uniforms.uNativeSuppress, preset.nativeShineSuppress);
     gl.uniform1f(this.uniforms.uVelvetSheen, preset.velvetSheen);
     gl.uniform1f(this.uniforms.uShimmer, preset.shimmerStrength);
