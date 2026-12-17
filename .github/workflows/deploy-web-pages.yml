@@ -63,6 +63,19 @@ jobs:
           cp public/wasm/vision_wasm_{internal,module_internal,nosimd_internal}.{js,wasm} "$dest/wasm/"
           cp public/wechat-admin-qr.png "$dest/"
 
+      - name: Add signed-card Lip 1.1.3 web edition without replacing existing editions
+        run: |
+          dest=pages-site/lip-1.1.3
+          mkdir -p "$dest"/{assets,icons,models,samples,wasm}
+          cp web-editions/lip-1.1.3/{index.html,manifest.webmanifest,sw.js} "$dest/"
+          cp web-editions/lip-1.1.3/assets/index-*.{js,css} "$dest/assets/"
+          git show HEAD:public/icons/icon-192.png > "$dest/icons/icon-192.png"
+          git show HEAD:public/icons/icon-512.png > "$dest/icons/icon-512.png"
+          cp public/models/face_landmarker.task "$dest/models/"
+          cp public/samples/demo-portrait.jpg "$dest/samples/"
+          cp public/wasm/vision_wasm_{internal,module_internal,nosimd_internal}.{js,wasm} "$dest/wasm/"
+          cp public/wechat-admin-qr.png "$dest/"
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
